@@ -108,9 +108,6 @@ struct PendingCircuitClose {
     ul: bool,
     /// Timeslots this close has waited for signalling queued on the channel to go out.
     waited: u8,
-    /// Timeslots the channel stays up after that signalling went out (test switch
-    /// `group_release_hold_frames`).
-    hold: u16,
 }
 
 /// Longest a deferred circuit close waits for signalling queued on the channel: four TDMA frames.
@@ -430,19 +427,6 @@ impl UmacBs {
             c.cell.circuit_mode_data_service,
             wap
         );
-        if !c.cell.group_release_on_facch
-            || c.cell.traffic_monitoring_pattern != 1
-            || c.cell.group_release_to_mcch
-            || c.cell.group_release_hold_frames != 0
-        {
-            tracing::warn!(
-                "Test switches active: group_release_on_facch={} traffic_monitoring_pattern={} group_release_to_mcch={} group_release_hold_frames={}",
-                c.cell.group_release_on_facch,
-                c.cell.traffic_monitoring_pattern,
-                c.cell.group_release_to_mcch,
-                c.cell.group_release_hold_frames
-            );
-        }
 
         let mac_sync_pdu = MacSync {
             system_code: c.cell.system_code,
@@ -561,7 +545,6 @@ impl UmacBs {
         // We grant clch permission for Replace and Additional allocations on the uplink
         let clch_permission = (chan_alloc.alloc_type == ChanAllocType::Replace || chan_alloc.alloc_type == ChanAllocType::Additional)
             && (chan_alloc.ul_dl_assigned == UlDlAssignment::Ul || chan_alloc.ul_dl_assigned == UlDlAssignment::Both);
-        let mon_pattern = self.config.config().cell.traffic_monitoring_pattern;
         Some(ChanAllocElement {
             alloc_type: chan_alloc.alloc_type,
             ts_assigned: chan_alloc.timeslots,
@@ -573,10 +556,8 @@ impl UmacBs {
             // Explicit MPN 1 (ETSI EN 300 392-2 clause 9.6). With mon_pattern=0 +
             // frame18_mon_pattern=0, some MSs (Sepura SRP2000) interrupt UL sync during long
             // continuous PTT (~8-9s+) until UL-inactivity fires. Motorola unaffected by 0.
-            // `[cell_info] traffic_monitoring_pattern = 0` sends that earlier form again; the
-            // frame 18 monitoring pattern is present only with monitoring pattern 0 (clause 21.5.2).
-            mon_pattern,
-            frame18_mon_pattern: (mon_pattern == 0).then_some(0),
+            mon_pattern: 1,
+            frame18_mon_pattern: None,
         })
     }
 
@@ -1944,8 +1925,7 @@ impl UmacBs {
                 // 392-2 clause 19.4.4): the D-TX CEASED switched it there and nothing switched it
                 // back. Stealing only exists in traffic mode (clause 19.4.3.2), so the PDU goes
                 // out on the assigned channel as ordinary signalling (SCH/F). Sending it stolen
-                // put one traffic mode frame on a channel whose radios were in signalling mode;
-                // a Motorola MTH700 lost the network on it.
+                // put one traffic mode frame on a channel whose radios were in signalling mode.
                 if !cell_change && self.releasing_in_signalling_mode(requested_carrier, ts) {
                     let encryption_mode = prim.air_interface_encryption.map(|v| (v != 0) as u8).unwrap_or_else(|| self.dl_encryption_mode(prim.main_address));
                     let mut pdu = MacResource {
@@ -1959,33 +1939,8 @@ impl UmacBs {
                         usage_marker: None,
                         power_control_element: None,
                         slot_granting_element: None,
-                        chan_alloc_element: None,
+                        chan_alloc_element: self.release_to_common_control(requested_carrier, ts, prim.main_address),
                     };
-                    let (to_mcch, hold_frames) = {
-                        let cfg = self.config.config();
-                        (cfg.cell.group_release_to_mcch, cfg.cell.group_release_hold_frames)
-                    };
-                    if to_mcch {
-                        // Test switch. "Timeslot assigned" 0000 sends the radios to their common
-                        // control channel (clauses 21.5.2 and 23.5.4.3.2); with a TM-SDU in the
-                        // PDU the CC accepts the change for a D-RELEASE (clauses 23.5.4.2.3 a) 2)
-                        // and 14.5.2.3). The text gives no values for the other elements in this
-                        // case: both directions, no monitoring pattern.
-                        pdu.chan_alloc_element = Some(ChanAllocElement {
-                            alloc_type: ChanAllocType::Replace,
-                            ts_assigned: [false; 4],
-                            ul_dl_assigned: UlDlAssignment::Both,
-                            clch_permission: false,
-                            cell_change_flag: false,
-                            carrier_num: requested_carrier,
-                            ext: None,
-                            mon_pattern: 0,
-                            frame18_mon_pattern: Some(0),
-                        });
-                    }
-                    if let Some(pending) = self.pending_circuit_closes.get_mut(&(requested_carrier, ts)) {
-                        pending.hold = hold_frames as u16 * 4;
-                    }
                     sdu.seek(0);
                     pdu.update_len_and_fill_ind(sdu.get_len());
                     tracing::info!(
@@ -2014,7 +1969,8 @@ impl UmacBs {
                                 return;
                             }
                         },
-                        None => (None, None),
+                        // The D-RELEASE of a group call released while somebody talks.
+                        None => (None, self.release_to_common_control(requested_carrier, ts, prim.main_address)),
                     };
                     let encryption_mode = prim.air_interface_encryption.map(|v| (v != 0) as u8).unwrap_or_else(|| self.dl_encryption_mode(prim.main_address));
                     let mac_pdu = MacResource {
@@ -2655,6 +2611,31 @@ impl UmacBs {
             && self.scheduler_for(carrier_num).in_signalling_mode(ts)
     }
 
+    /// Channel allocation that goes with the D-RELEASE of a group call on its traffic channel:
+    /// "timeslot assigned" 0000 sends the radios to their common control channel (TS 100 392-2
+    /// clauses 21.5.2 and 23.5.4.3.2). The PDU carries a TM-SDU, so the MS-MAC asks the CC,
+    /// which accepts the change for a D-RELEASE (clauses 23.5.4.2.3 a) 2) and 14.5.2.3). A
+    /// Motorola MTP700 that got the D-RELEASE without it showed "no service" 10 s later. The
+    /// text gives no values for the other elements in this case: both directions, no monitoring
+    /// pattern.
+    ///
+    /// A group addressed PDU for a traffic channel whose close is pending is that D-RELEASE:
+    /// the CMCE closes the channel and sends nothing else on it.
+    fn release_to_common_control(&self, carrier_num: u16, ts: u8, addr: TetraAddress) -> Option<ChanAllocElement> {
+        let releasing = self.pending_circuit_closes.get(&(carrier_num, ts)).is_some_and(|pending| pending.dl);
+        (releasing && addr.ssi_type == SsiType::Gssi).then(|| ChanAllocElement {
+            alloc_type: ChanAllocType::Replace,
+            ts_assigned: [false; 4],
+            ul_dl_assigned: UlDlAssignment::Both,
+            clch_permission: false,
+            cell_change_flag: false,
+            carrier_num,
+            ext: None,
+            mon_pattern: 0,
+            frame18_mon_pattern: Some(0),
+        })
+    }
+
     fn process_pending_circuit_closes(&mut self) {
         for (carrier_num, ts) in self.pending_circuit_closes.keys().copied().collect::<Vec<_>>() {
             let pending = self.pending_circuit_closes[&(carrier_num, ts)];
@@ -2670,13 +2651,6 @@ impl UmacBs {
             {
                 if let Some(pending) = self.pending_circuit_closes.get_mut(&(carrier_num, ts)) {
                     pending.waited += 1;
-                }
-                continue;
-            }
-
-            if pending.hold > 0 && self.scheduler_for(carrier_num).in_signalling_mode(ts) {
-                if let Some(pending) = self.pending_circuit_closes.get_mut(&(carrier_num, ts)) {
-                    pending.hold -= 1;
                 }
                 continue;
             }
@@ -3060,41 +3034,6 @@ fn pack_ul_acelp_bits(bits: &[u8]) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod live_carrier_tests {
     use super::*;
-
-    /// `[cell_info] traffic_monitoring_pattern`: 1 by default without a frame 18 pattern; 0 sends
-    /// "no monitoring pattern" with the frame 18 pattern that element then requires
-    /// (TS 100 392-2 clause 21.5.2).
-    #[test]
-    fn the_monitoring_pattern_of_a_call_follows_the_test_switch() {
-        let alloc = CmceChanAllocReq {
-            usage: Some(4),
-            carrier: None,
-            timeslots: [false, true, false, false],
-            alloc_type: ChanAllocType::Replace,
-            ul_dl_assigned: UlDlAssignment::Both,
-            cell_change: false,
-        };
-        let element = |pattern: Option<u8>| {
-            let mut cfg = tetra_config::bluestation::from_toml_str(include_str!("../../../../example_config/config.toml")).unwrap();
-            if let Some(pattern) = pattern {
-                cfg.cell.traffic_monitoring_pattern = pattern;
-            }
-            let carrier = cfg.cell.main_carrier;
-            let umac = UmacBs::new(SharedConfig::from_parts(cfg, None), None);
-            umac.cmce_to_mac_chanalloc(&alloc, carrier).unwrap()
-        };
-        let default = element(None);
-        assert_eq!((default.mon_pattern, default.frame18_mon_pattern), (1, None));
-        let test = element(Some(0));
-        assert_eq!((test.mon_pattern, test.frame18_mon_pattern), (0, Some(0)));
-        let mut bits = BitBuffer::new_autoexpand(64);
-        test.to_bitbuf(&mut bits);
-        assert_eq!(bits.get_len() - {
-            let mut d = BitBuffer::new_autoexpand(64);
-            default.to_bitbuf(&mut d);
-            d.get_len()
-        }, 2, "monitoring pattern 0 adds the 2-bit frame 18 pattern");
-    }
 
     /// A live carrier change: the secondary carrier's scheduler sends on the new number, the main
     /// carrier comes with the rebuilt broadcast PDUs.
