@@ -4,7 +4,7 @@ Notas para operadores. El dashboard OTA muestra las secciones posteriores a tu v
 
 English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 
-## v0.7.2 — Notruf: prioridad correcta y fin desde el servidor
+## v0.7.2 — Emergencia: prioridad correcta y fin desde el servidor
 
 - **Las llamadas de emergencia de la red llegan como emergencia a las radios.** Una llamada de grupo de la red con prioridad 15 (por ejemplo el SOS de una app en el servidor Brew) salía al aire con prioridad 0 en el D-SETUP, así que las radios no la mostraban como emergencia. Ahora el D-SETUP lleva la prioridad de la red (TS 100 392-2 V3.10.1, 14.8.12, tabla 14.46).
 - **Las llamadas de emergencia de una radio llegan como emergencia a la red.** La estación enviaba el GROUP_TX de una llamada local siempre con prioridad 0, así que el servidor, las apps y las otras estaciones no veían una llamada de emergencia. Ahora lleva la prioridad de la llamada (15 en una emergencia).
