@@ -3692,3 +3692,33 @@ fn sim_multi_cell_station_group_sds_with_other_stations() {
     assert_eq!(sds_on_air(&sim.stations[0].air, second_only, &payload), 0, "no radio of the group on the first cell");
     assert_eq!(sim.relay.sds_up.len(), 1, "not sent back to the network");
 }
+
+/// Emergency calls across stations: ten stations, thirty radios on five groups. A radio on
+/// station 0 sets up an emergency call (call priority 15, "Pre-emptive priority 4 (Emergency)",
+/// TS 100 392-2 V3.10.1 clause 14.8.12, table 14.46) on 2001. The station sends its GROUP_TX with
+/// priority 15, so the server and apps see an emergency call, and station 5, which holds the other
+/// radios of 2001, sets it up on the air with call priority 15 in its D-SETUP, so the radios there
+/// show it as an emergency call. An ordinary call keeps priority 0 on both ends.
+#[test]
+fn sim_emergency_call_keeps_its_priority_across_stations() {
+    let las: Vec<u16> = (1..=STATIONS as u16).collect();
+    let mut sim = Sim::new(&las, &EXTENSIONS);
+    for r in 0..RADIOS {
+        sim.register(r as usize % STATIONS, FIRST_ISSI + r, LocationUpdateType::RoamingLocationUpdating, &[GROUPS[r as usize % 5]]);
+    }
+    for (from, to, talker, gssi, priority) in [(0usize, 5usize, FIRST_ISSI, 2001u32, 15u8), (1, 6, FIRST_ISSI + 1, 2002, 0)] {
+        sim.clear_air();
+        sim.submit(from, u_setup_prio(talker, gssi, priority));
+        sim.run_until("the call reached the network", |s| s.relay.calls.values().any(|c| c.gssi == gssi && c.owner == from));
+        let (session, call) = sim.relay.calls.iter().find(|(_, c)| c.gssi == gssi && c.owner == from).map(|(u, c)| (*u, c.group_tx.clone())).unwrap();
+        assert_eq!(call[2 + 16 + 4 + 4], priority, "GROUP_TX priority of the call from station {from}");
+        sim.run_until("the listeners' station set the call up", |s| group_setup_call_id(&s.stations[to].air, gssi).is_some());
+        let setup = air_to(&sim.stations[to].air, gssi).iter().rev().find_map(|bits| {
+            let mut b = BitBuffer::from_bitstr(bits.strip_prefix(PD_CMCE)?);
+            (b.peek_bits(5) == Some(CmcePduTypeDl::DSetup.into_raw())).then_some(())?;
+            DSetup::from_bitbuf(&mut b).ok()
+        });
+        assert_eq!(setup.expect("D-SETUP on station {to}").call_priority, priority, "D-SETUP on station {to}");
+        sim.end_call(from, talker, gssi, session);
+    }
+}

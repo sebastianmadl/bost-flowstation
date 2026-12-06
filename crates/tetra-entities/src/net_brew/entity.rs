@@ -241,6 +241,9 @@ pub struct BrewEntity {
 
     /// UL calls being forwarded to TetraPack, keyed by timeslot
     ul_forwarded: HashMap<(u16, u8), UlForwardedCall>,
+    /// Priority CMCE gave (`SiteCallPriority`) for the local call whose `FloorGranted` follows:
+    /// (call_id, priority). Taken by that `FloorGranted` for the GROUP_TX.
+    next_call_priority: Option<(u16, u8)>,
 
     /// Registered subscriber groups (ISSI -> set of GSSIs)
     subscriber_groups: HashMap<u32, HashSet<u32>>,
@@ -359,6 +362,7 @@ impl BrewEntity {
             pending_inbound: HashMap::new(),
             hanging_calls: HashMap::new(),
             ul_forwarded: HashMap::new(),
+            next_call_priority: None,
             subscriber_groups: HashMap::new(),
             connected: false,
             brew_needs_soft_recovery: false,
@@ -1964,7 +1968,14 @@ impl TetraEntityTrait for BrewEntity {
                 carrier_num,
                 ts,
             }) => {
-                self.handle_local_call_start(queue, call_id, source_issi, dest_gssi, carrier_num, ts);
+                let priority = match self.next_call_priority.take() {
+                    Some((id, p)) if id == call_id => p,
+                    _ => 0,
+                };
+                self.handle_local_call_start(queue, call_id, source_issi, dest_gssi, carrier_num, ts, priority);
+            }
+            SapMsgInner::CmceCallControl(CallControl::SiteCallPriority { call_id, priority }) => {
+                self.next_call_priority = Some((call_id, priority.min(15)));
             }
             SapMsgInner::CmceCallControl(CallControl::FloorReleased { call_id, carrier_num, ts }) => {
                 self.handle_local_call_tx_stopped(call_id, carrier_num, ts);
@@ -2697,6 +2708,7 @@ impl BrewEntity {
         dest_gssi: u32,
         carrier_num: u16,
         ts: u8,
+        priority: u8,
     ) {
         self.abort_pending_tails_on_slot(queue, carrier_num, ts, "local FloorGranted");
         self.drop_moved_talker_session(carrier_num, ts, source_issi, dest_gssi);
@@ -2737,7 +2749,7 @@ impl BrewEntity {
                 uuid: fwd.uuid,
                 source_issi,
                 dest_gssi,
-                priority: 0,
+                priority,
                 service: 0, // TETRA encoded speech
             });
             return;
@@ -2760,7 +2772,7 @@ impl BrewEntity {
             uuid,
             source_issi,
             dest_gssi,
-            priority: 0,
+            priority,
             service: 0, // TETRA encoded speech
         });
 

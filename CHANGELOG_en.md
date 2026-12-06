@@ -2,6 +2,12 @@
 
 Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), which the dashboard OTA reads and shows the sections after your current version from. Both files carry the same entries.
 
+## v0.7.2 — Emergency: right priority and end from the server
+
+- **Emergency calls from the network reach the radios as emergency calls.** A network group call with priority 15 (for example the SOS of an app on the Brew server) went out on the air with priority 0 in its D-SETUP, so the radios did not show it as an emergency. The D-SETUP now carries the network's priority (TS 100 392-2 V3.10.1, 14.8.12, table 14.46).
+- **Emergency calls of a radio reach the network as emergency calls.** The station sent the GROUP_TX of a local call always with priority 0, so the server, the apps and the other stations did not see an emergency call. It now carries the call's priority (15 for an emergency).
+- **Clear emergency also ends the emergency call.** The control channel command (and the dashboard button) only cleared the alarm; it now also releases that radio's running emergency call with D-RELEASE "SwMI requested disconnection" (14.5.2.3.2, 14.8.18), so the group is free again. It does not change the emergency mode in the radio itself: the radio may transmit again. The Brew server uses it from version 1.22.24 with "End emergency".
+
 ## v0.7.1 — Group talkers and the top bar on the iPhone
 
 - **Installed app on the iPhone: top bar and status bar area in one colour, sharp from the start.** In the dashboard installed on the iPhone (Add to Home Screen) the top bar was blurred until the menu had been opened, and afterwards a darker strip stayed behind the status bar. iOS tints that strip with the page background, or with a fixed or sticky bar at the top edge, and blurs softly while there is none. On phones and in the installed app the top bar now has the colour of the page, is fixed at the top edge and has no backdrop filter, and the status bar area is filled in the same colour from the first paint. On a desktop browser nothing changes.
