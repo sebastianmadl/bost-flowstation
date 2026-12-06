@@ -2,6 +2,10 @@
 
 Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), which the dashboard OTA reads and shows the sections after your current version from. Both files carry the same entries.
 
+## v0.7.3 — Text messages wait for the server
+
+- **Text messages are no longer lost while the Brew server is away.** A text SDS a radio sent to the network while the Brew link was down was dropped, and the radio got no failure. The station now keeps such text messages (at most 200, each for 30 minutes) and sends them when the link is back, in the order they were sent. Only text is kept (simple text and SDS-TL text messages, TS 100 392-2 V3.10.1, 29.4.3.9); positions, status and delivery reports are not sent late. A Brew server that offers `sds-time` (brew-server 1.22.25) also gets the time the station received each message and shows it in its SDS log.
+
 ## v0.7.2 — Emergency: right priority and end from the server
 
 - **Emergency calls from the network reach the radios as emergency calls.** A network group call with priority 15 (for example the SOS of an app on the Brew server) went out on the air with priority 0 in its D-SETUP, so the radios did not show it as an emergency. The D-SETUP now carries the network's priority (TS 100 392-2 V3.10.1, 14.8.12, table 14.46).

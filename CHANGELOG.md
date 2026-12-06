@@ -4,6 +4,10 @@ Notas para operadores. El dashboard OTA muestra las secciones posteriores a tu v
 
 English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 
+## v0.7.3 — Los mensajes de texto esperan al servidor
+
+- **Los mensajes de texto ya no se pierden mientras el servidor Brew no está.** Un SDS de texto que una radio enviaba a la red con el enlace Brew caído se descartaba, y la radio no recibía ningún fallo. Ahora la estación guarda esos mensajes de texto (como máximo 200, cada uno durante 30 minutos) y los envía cuando vuelve el enlace, en el orden en que se enviaron. Solo se guarda texto (texto simple y mensajes de texto SDS-TL, TS 100 392-2 V3.10.1, 29.4.3.9); posiciones, estados e informes de entrega no se envían tarde. Un servidor Brew que ofrece `sds-time` (brew-server 1.22.25) recibe además la hora en que la estación recibió cada mensaje y la muestra en su registro de SDS.
+
 ## v0.7.2 — Emergencia: prioridad correcta y fin desde el servidor
 
 - **Las llamadas de emergencia de la red llegan como emergencia a las radios.** Una llamada de grupo de la red con prioridad 15 (por ejemplo el SOS de una app en el servidor Brew) salía al aire con prioridad 0 en el D-SETUP, así que las radios no la mostraban como emergencia. Ahora el D-SETUP lleva la prioridad de la red (TS 100 392-2 V3.10.1, 14.8.12, tabla 14.46).

@@ -249,6 +249,8 @@ pub struct BrewEntity {
     subscriber_groups: HashMap<u32, HashSet<u32>>,
 
     /// Whether the worker is connected
+    /// Text messages of radios that wait for the server to come back.
+    sds_backlog: super::sds_backlog::SdsBacklog,
     connected: bool,
     /// After a real transport disconnect, the next Connected opens the soft-recovery window
     /// (resync Brew subscribers; selective LU only on demand). Must NOT be set by lazy version
@@ -364,6 +366,7 @@ impl BrewEntity {
             ul_forwarded: HashMap::new(),
             next_call_priority: None,
             subscriber_groups: HashMap::new(),
+            sds_backlog: super::sds_backlog::SdsBacklog::default(),
             connected: false,
             brew_needs_soft_recovery: false,
             pending_sysinfo_disconnect_at: None,
@@ -443,6 +446,8 @@ impl BrewEntity {
                     }
                     self.resync_subscribers();
                     self.set_network_connected(true, server_version);
+                    // After the registrations: the server knows the senders again.
+                    self.send_kept_sds();
                     // Soft recovery only after a real prior disconnect (not first boot connect).
                     // Site-trunking style: resync the core; do NOT mass-kick MS on the air.
                     if self.brew_needs_soft_recovery {
@@ -2971,16 +2976,40 @@ impl BrewEntity {
     }
 
     /// Handle outgoing SDS from CMCE → Brew (local MS → network)
-    fn handle_sds_send(&self, sds: CmceSdsData) {
+    fn handle_sds_send(&mut self, sds: CmceSdsData) {
         if !self.connected {
-            tracing::warn!(
-                "BrewEntity: not connected, dropping outgoing SDS {} -> {}",
-                sds.source_issi,
-                sds.dest_issi
-            );
+            let (source, dest) = (sds.source_issi, sds.dest_issi);
+            // A text message waits for the server (see `sds_backlog`); anything else is dropped.
+            if crate::net_brew::feature_sds_enabled(&self.config) && self.sds_backlog.keep(sds, Instant::now(), unix_ms()) {
+                tracing::info!(
+                    "BrewEntity: not connected, keeping text SDS {} -> {} until the server is back ({} waiting)",
+                    source,
+                    dest,
+                    self.sds_backlog.len()
+                );
+            } else {
+                tracing::warn!("BrewEntity: not connected, dropping outgoing SDS {} -> {}", source, dest);
+            }
             return;
         }
+        self.send_sds(sds);
+    }
 
+    /// The link is back: send the text messages kept meanwhile, oldest first, each with the time
+    /// the station received it (the worker leaves the time out for a server without `sds-time`).
+    fn send_kept_sds(&mut self) {
+        if self.sds_backlog.is_empty() {
+            return;
+        }
+        let (kept, expired) = self.sds_backlog.take(Instant::now());
+        tracing::info!("BrewEntity: server is back, sending {} kept text SDS ({} too old, dropped)", kept.len(), expired);
+        for (received_ms, sds) in kept {
+            let uuid = self.send_sds(sds);
+            let _ = self.command_sender.send(BrewCommand::SendSdsTime { uuid, received_ms });
+        }
+    }
+
+    fn send_sds(&self, sds: CmceSdsData) -> Uuid {
         let uuid = Uuid::new_v4();
         tracing::info!(
             "BrewEntity: sending SDS uuid={} src={} dst={} type={} {} bits",
@@ -2998,7 +3027,13 @@ impl BrewEntity {
             data: sds.user_defined_data.to_arr(),
             length_bits: sds.user_defined_data.length_bits(),
         });
+        uuid
     }
+}
+
+/// Unix time in milliseconds.
+fn unix_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
 impl Drop for BrewEntity {

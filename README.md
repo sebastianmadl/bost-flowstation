@@ -42,7 +42,11 @@ Based on FlowStation by **Razvan Zeces / YO6RZV** (itself built on [tetra-bluest
 | **Fleet Control** *(new in v0.5.11)* | Manage many stations from the Brew server: software and state at a glance, remote and live update, maintenance banner and restart, read and change the config (applied live where possible), RF kill switch, graphs and alarms; each station opts in |
 | **Cells page** and **several cells on one SDR** *(new in v0.6.7)* | One page for every SDR and the cells it carries; cells that name the same SDR share it (modes one cell, multi-carrier, multi-cell) |
 | **Live configuration** *(new in v0.6.9)* | A save applies at once where it can: Brew link (waits for running network calls), SDR gains / antennas / ppm, cells added or removed, colour code / MCC-MNC / carrier (rebuilds only that cell), security class and keys (announced to the radios); a restart only when a setting needs one |
-| **SDR On/Off switch** *(unreleased)* | Take an additional SDR off the air and back on from the Cells page, live, with its settings kept in `config.toml` |
+| **SDR On/Off switch** *(new in v0.7.0)* | Take an additional SDR off the air and back on from the Cells page, live, with its settings kept in `config.toml` |
+| **Group SDS between stations** *(new in v0.7.0)* | A text message to a talkgroup reaches the group's radios on every station of the Brew server (`group-sds`) |
+| **Groups where only listed radios talk** *(new in v0.7.1)* | The Brew server names the ISSIs that may talk on a group; every admitted radio listens, emergency calls always pass |
+| **Emergency calls end to end** *(new in v0.7.2)* | The emergency priority passes between radios and the network both ways; the server's "End emergency" also releases the radio's emergency call |
+| **Text messages wait for the server** *(new in v0.7.3)* | Text SDS sent while the Brew link is down are kept (200 messages, 30 minutes) and sent when it is back, with the time the station received them (`sds-time`) |
 | **Ambience Listening (SS-AL)** *(new in v0.5.4)* | Dispatcher-invoked receive-only call: a supporting radio connects and keys its mic on its own (indicated on the radio, not covert) |
 | **Request for Location (LIP)** *(new in v0.5.4)* | Dispatcher asks a radio for its position (once or polled); the LIP report reaches the console that requested it |
 
@@ -380,11 +384,16 @@ With a brew-server that offers the `group-access` extension the station gets, li
 
 - A radio the group does not admit cannot attach: the registration or attach acknowledgement lists the group as refused with "Temporary 1 detachment" (ETSI TS 100 392-2 clause 16.8.2, table 16.52), so the radio may try again after the rules change.
 - An RX-only radio joins running calls to listen; its D-CONNECT says "not allowed to request for transmission" (clause 14.8.43) and a PTT is answered "transmission not granted" (clause 14.5.2.2.1 b)). It cannot start a call on the group (D-RELEASE, cause "Requested service not available"; ETSI does not name a cause for this case).
+- "Only these may talk": the server can give a group a list of ISSIs that talk (`talk_issis`). Every admitted radio hears the group; any other radio's call set-up or request to talk is answered "transmission not granted" (clause 14.5.2.2.1 b)), also on local calls. Emergency calls pass.
 - Emergency calls always pass. A group without rules, or a server without the extension, stays open as before.
 
 - Managed talkgroups: when the server has them on, only the groups it lists may be attached and used; any other group is refused the same way ("Temporary 1 detachment"), a call on it gets D-RELEASE. Emergency calls pass, and a visitor's home groups ((V)GSSIs) are not checked.
 
 The lists are edited on the server (dashboard Directory page); the rules apply to all cells of the station.
+
+### Text messages while the server is away
+
+A text SDS a radio sends towards the network while the Brew link is down is kept on the station and sent when the link is back, in the order sent (at most 200 messages, each for 30 minutes). Only text is kept: simple text messaging and SDS-TL text messages (protocol identifiers 0x02, 0x09, 0x82, 0x89, ETSI TS 100 392-2 clause 29.4.3.9); positions, status and delivery reports are not sent late. A Brew server that offers `sds-time` also gets the time the station received each message and shows it in its SDS log. Messages to radios and groups on the station itself never needed the server and are delivered at once.
 
 ### Known limits
 
