@@ -2,6 +2,10 @@
 
 Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), which the dashboard OTA reads and shows the sections after your current version from. Both files carry the same entries.
 
+## v0.7.4 — Emergency ended at the radio
+
+- **Ending the emergency at the radio ends the emergency.** When the user ends the emergency at the radio during its emergency call, the radio, owner of the call, releases it with U-DISCONNECT "user requested disconnection" (TS 100 392-2 V3.10.1, 14.5.2.3.1; seen on a Motorola MTP6650). The station then clears that radio's alarm at once, without waiting for `clear_timeout_secs`, and tells a Brew server that offers `emergency-end` (brew-server 1.22.27), which stops showing the radio as an emergency. No ETSI message says "emergency over": if the radio leaves its emergency mode outside a call, the station does not learn of it.
+
 ## v0.7.3 — Text messages wait for the server
 
 - **Text messages are no longer lost while the Brew server is away.** A text SDS a radio sent to the network while the Brew link was down was dropped, and the radio got no failure. The station now keeps such text messages (at most 200, each for 30 minutes) and sends them when the link is back, in the order they were sent. Only text is kept (simple text and SDS-TL text messages, TS 100 392-2 V3.10.1, 29.4.3.9); positions, status and delivery reports are not sent late. A Brew server that offers `sds-time` (brew-server 1.22.25) also gets the time the station received each message and shows it in its SDS log.

@@ -46,6 +46,7 @@ Based on FlowStation by **Razvan Zeces / YO6RZV** (itself built on [tetra-bluest
 | **Group SDS between stations** *(new in v0.7.0)* | A text message to a talkgroup reaches the group's radios on every station of the Brew server (`group-sds`) |
 | **Groups where only listed radios talk** *(new in v0.7.1)* | The Brew server names the ISSIs that may talk on a group; every admitted radio listens, emergency calls always pass |
 | **Emergency calls end to end** *(new in v0.7.2)* | The emergency priority passes between radios and the network both ways; the server's "End emergency" also releases the radio's emergency call |
+| **Emergency ended at the radio** *(new in v0.7.4)* | When the user ends the emergency at the radio during its emergency call, the alarm is cleared at once and the Brew server is told (`emergency-end`) |
 | **Text messages wait for the server** *(new in v0.7.3)* | Text SDS sent while the Brew link is down are kept (200 messages, 30 minutes) and sent when it is back, with the time the station received them (`sds-time`) |
 | **Ambience Listening (SS-AL)** *(new in v0.5.4)* | Dispatcher-invoked receive-only call: a supporting radio connects and keys its mic on its own (indicated on the radio, not covert) |
 | **Request for Location (LIP)** *(new in v0.5.4)* | Dispatcher asks a radio for its position (once or polled); the LIP report reaches the console that requested it |
