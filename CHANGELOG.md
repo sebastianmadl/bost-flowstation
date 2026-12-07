@@ -4,6 +4,11 @@ Notas para operadores. El dashboard OTA muestra las secciones posteriores a tu v
 
 English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 
+## v0.7.7 — Acuse de estado activado por defecto
+
+- **El acuse de estado está activado por defecto.** La estación responde ahora al estado de un terminal con FE00 / FE05 (TCCA TTR 001-01, 11.2 tabla 11 y 11.3) sin configurar nada; hasta ahora hacía falta `[status] ack = true`. Un estado que el servidor Brew envía a un terminal cuenta allí como el estado del terminal cuando vuelve esta respuesta.
+- **Cómo desactivarlo.** Si tus terminales muestran la respuesta como un estado entrante, desactívalo: en Fleet Control del servidor Brew (editar la estación, *Status at the station*), o con `[status]` `ack = false` en la configuración. Una estación cuya configuración ya tiene `ack = false` lo conserva.
+
 ## v0.7.6 — Reiniciar un Pluto SDR desde el menú de encendido
 
 - **Reiniciar Pluto SDR.** Un Pluto cuyo receptor se queda colgado ("recoverable RX Timeout" una vez por segundo, el contador sigue subiendo) solo se recupera reiniciando el propio Pluto; reiniciar el servicio no basta. El menú de encendido de arriba tiene ahora **Reiniciar Pluto SDR** cuando la estación tiene un Pluto con dirección IP (`uri=ip:...` en el dispositivo SDR). La estación entra en el Pluto por SSH, lo reinicia, espera a que vuelva y luego reinicia el servicio. Con varios Pluto (varias celdas) se elige cuáles. El servidor Brew ofrece lo mismo en **Power options** de Fleet Control (`pluto-reboot-v1`, brew-server 1.22.34).

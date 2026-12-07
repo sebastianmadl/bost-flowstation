@@ -2,6 +2,11 @@
 
 Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), which the dashboard OTA reads and shows the sections after your current version from. Both files carry the same entries.
 
+## v0.7.7 — Status acknowledgement on by default
+
+- **Status acknowledgement is on by default.** The station now answers a radio's status with FE00 / FE05 (TCCA TTR 001-01, 11.2 table 11 and 11.3) without anything being set; until now it needed `[status] ack = true`. A status the Brew server sends to a radio counts there as the radio's status once this answer comes back.
+- **Switching it off.** If your radios show the answer as an incoming status, switch it off: in Fleet Control of the Brew server (edit the station, *Status at the station*), or with `[status]` `ack = false` in the config. A station whose config already has `ack = false` keeps that.
+
 ## v0.7.6 — Restart a Pluto SDR from the power menu
 
 - **Restart Pluto SDR.** A Pluto whose receiver stalls ("recoverable RX Timeout" once a second, the counter keeps rising) only recovers after a reboot of the Pluto itself; restarting the service does not help. The power menu at the top now has **Restart Pluto SDR** when the station has a Pluto with an IP address (`uri=ip:...` in the SDR device). The station logs in to the Pluto over SSH, reboots it, waits until it is back and then restarts the service. With several Plutos (several cells) you choose which ones. The Brew server offers the same under **Power options** in Fleet Control (`pluto-reboot-v1`, brew-server 1.22.34).
