@@ -95,6 +95,11 @@ streaming from [pgreenland/SoapyPlutoSDR](https://github.com/pgreenland/SoapyPlu
 `sdr_gadget_timestamping`). Device string: `driver=plutosdr`, or over the network
 `driver=plutosdr,uri=ip:192.168.2.1` (the Pluto's address).
 
+A Pluto on the network whose receiver stalls (`recoverable RX Timeout` once a second) can be
+rebooted from the power menu at the top (**Restart Pluto SDR**) or from the Brew server's Fleet
+Control (**Power options**): the station logs in over SSH (factory login `root` / `analog`, another
+one in `[pluto] ssh_user` / `ssh_password`), reboots it and restarts the service once it is back.
+
 ### USRP B210 (and B200 / B210 clones)
 
 The installer and the Setup wizard's **Install USRP (UHD)** button put in `uhd-host`, the

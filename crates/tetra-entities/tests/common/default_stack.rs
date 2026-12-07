@@ -46,6 +46,7 @@ pub fn default_test_config_bs() -> StackConfig {
         health: CfgHealth::default(),
         emergency: CfgEmergency::default(),
         status: tetra_config::bluestation::CfgStatus::default(),
+        pluto: tetra_config::bluestation::CfgPluto::default(),
         multi_network: CfgMultiNetwork::default(),
     }
 }

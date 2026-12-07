@@ -77,6 +77,8 @@ pub mod sec_emergency;
 pub use sec_emergency::*;
 pub mod sec_status;
 pub use sec_status::*;
+pub mod sec_pluto;
+pub use sec_pluto::*;
 
 pub mod sec_health;
 pub use sec_health::*;

@@ -4,6 +4,11 @@ Notas para operadores. El dashboard OTA muestra las secciones posteriores a tu v
 
 English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 
+## v0.7.6 — Reiniciar un Pluto SDR desde el menú de encendido
+
+- **Reiniciar Pluto SDR.** Un Pluto cuyo receptor se queda colgado ("recoverable RX Timeout" una vez por segundo, el contador sigue subiendo) solo se recupera reiniciando el propio Pluto; reiniciar el servicio no basta. El menú de encendido de arriba tiene ahora **Reiniciar Pluto SDR** cuando la estación tiene un Pluto con dirección IP (`uri=ip:...` en el dispositivo SDR). La estación entra en el Pluto por SSH, lo reinicia, espera a que vuelva y luego reinicia el servicio. Con varios Pluto (varias celdas) se elige cuáles. El servidor Brew ofrece lo mismo en **Power options** de Fleet Control (`pluto-reboot-v1`, brew-server 1.22.34).
+- **Acceso.** Sin ajustes se usa el acceso de fábrica del Pluto (`root` / `analog`). Otro se pone en la nueva sección opcional `[pluto]` con `ssh_user` y `ssh_password`. Solo se contactan las direcciones de los SDR de la propia estación. El instalador instala ahora también `openssh-client`.
+
 ## v0.7.5 — Mensajes de estado precodificados
 
 - **Un estado sigue siendo un estado.** Un estado precodificado que una radio enviaba (U-STATUS) a una radio de otra estación llegaba allí como datos cortos (D-SDS-DATA de 16 bits), que las radios muestran de otra forma o no muestran. Con un servidor Brew que ofrece `status-msg` (brew-server 1.22.29) ahora llega como D-STATUS (TS 100 392-2 V3.10.1, 14.7.1.11), también entre las celdas de una misma estación. Los demás servidores reciben los mismos 16 bits que antes.

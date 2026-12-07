@@ -120,6 +120,8 @@ apt-get install -y \
   libssl-dev cmake \
   soapysdr-tools libsoapysdr-dev \
   || apt-get install -y build-essential git curl ca-certificates python3 sudo soapysdr-tools libsoapysdr-dev
+# ssh: the power menu and Fleet Control reboot a Pluto SDR over SSH.
+apt-get install -y openssh-client || true
 
 # Lime packages when present in the distro (optional at install time).
 for p in soapysdr-module-lms7 soapysdr0.8-module-lms7; do

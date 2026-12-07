@@ -3827,6 +3827,17 @@ fn handle_connection(
         tracing::warn!("Dashboard: HOST poweroff requested via HTTP (full system shutdown)");
         crate::service_control::schedule_host_poweroff(std::time::Duration::from_millis(800));
         http_json_response(s, 200, r#"{"ok":true,"action":"poweroff"}"#);
+    } else if req_line.contains("GET /api/pluto") {
+        // Plutos of the config that the power menu can reboot (`uri=ip:<host>`).
+        drain_http_headers(&mut stream);
+        let plutos = shared_config.as_ref().map(|c| crate::pluto::plutos(&c.config())).unwrap_or_default();
+        let body = serde_json::json!({ "plutos": plutos, "running": crate::pluto::running() });
+        http_json_response(stream, 200, &body.to_string());
+    } else if req_line.contains("POST /api/pluto/reboot") {
+        // Reboot Plutos over SSH, then restart the service. Body: {"hosts": ["192.168.0.29", ...]}
+        // (empty = every Pluto of the config); only hosts of the config are contacted.
+        let (inner, body_str) = read_post_body(stream);
+        serve_pluto_reboot(inner, &shared_config, &body_str);
     } else if req_line.contains("GET /api/system/brightness") {
         // Backlight status probe (FH-FEAT-008) — lets the UI hide the slider on a panel-less host.
         drain_http_headers(&mut stream);
@@ -6339,6 +6350,28 @@ fn serve_roaming_save(stream: PrefixedConn, config_path: &str, shared: &Option<t
     match crate::net_dashboard::roaming::apply_roaming(&original, &req) {
         Ok(text) => apply_cells_config(stream, config_path, shared, &text, "Infrastructure settings saved".to_string()),
         Err(e) => http_response(stream, 400, &e),
+    }
+}
+
+/// POST /api/pluto/reboot — `{"hosts": [...]}` (empty or missing = all Plutos of the config).
+fn serve_pluto_reboot(stream: PrefixedConn, shared: &Option<tetra_config::bluestation::SharedConfig>, body: &str) {
+    let req: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
+    let requested: Vec<String> = req.get("hosts").and_then(|h| h.as_array()).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default();
+    let Some(cfg) = shared.as_ref().map(|c| c.config()) else {
+        return http_response(stream, 503, "no config");
+    };
+    let (hosts, unknown) = crate::pluto::select(&cfg, &requested);
+    if !unknown.is_empty() {
+        return http_response(stream, 400, &format!("not a Pluto of this station: {}", unknown.join(", ")));
+    }
+    tracing::warn!("Dashboard: Pluto reboot requested for {}", hosts.join(", "));
+    match crate::pluto::reboot(&hosts, &cfg.pluto, true) {
+        Ok(results) => {
+            let ok = results.iter().any(|r| r.ok);
+            http_json_response(stream, 200, &serde_json::json!({ "ok": ok, "results": results, "restart": ok }).to_string())
+        }
+        Err(crate::pluto::Refused::NoPluto) => http_response(stream, 400, "this station has no Pluto with an IP address (uri=ip:...)"),
+        Err(crate::pluto::Refused::Busy) => http_response(stream, 409, "a Pluto reboot is already running"),
     }
 }
 

@@ -47,10 +47,12 @@ pub const CAP_MAINTENANCE: &str = "maintenance-v1";
 pub const CAP_RESTART: &str = "restart-v1";
 /// RF kill switch (`SetRfStandby`, `rf_standby` in the hello): the dashboard's Suspend.
 pub const CAP_RF_STANDBY: &str = "rf-standby-v1";
+/// Reboot of the station's Pluto SDRs over SSH (`RebootPluto`, `plutos` in the hello).
+pub const CAP_PLUTO_REBOOT: &str = "pluto-reboot-v1";
 
 /// Capability names the station lists in its hello while the switch is on.
 pub fn capabilities(ota_available: bool) -> Vec<String> {
-    let mut caps = vec![CAP_FLEET.to_string(), CAP_MAINTENANCE.to_string(), CAP_RESTART.to_string(), CAP_RF_STANDBY.to_string(), super::metrics::CAP_METRICS.to_string()];
+    let mut caps = vec![CAP_FLEET.to_string(), CAP_MAINTENANCE.to_string(), CAP_RESTART.to_string(), CAP_RF_STANDBY.to_string(), super::metrics::CAP_METRICS.to_string(), CAP_PLUTO_REBOOT.to_string()];
     if super::fleet_config::config_path().is_some() {
         caps.push(super::fleet_config::CAP_CONFIG.to_string());
         caps.push(super::fleet_config::CAP_UNUSED_NETWORKS.to_string());
@@ -77,6 +79,12 @@ pub mod code {
     pub const UNAVAILABLE: &str = "unavailable";
     /// Refused: the live update source is not a plain https repository and branch name.
     pub const INVALID_SOURCE: &str = "invalid_source";
+    /// Refused: the station has no Pluto with an IP address (`RebootPluto`).
+    pub const NO_PLUTO: &str = "no_pluto";
+    /// Refused: an address that is not a Pluto of this station (`RebootPluto`).
+    pub const UNKNOWN_HOST: &str = "unknown_host";
+    /// Tried, but no Pluto took the reboot (`RebootPluto`; the message says why).
+    pub const FAILED: &str = "failed";
 }
 
 /// Does this server offer Fleet Control (its `X-Brew-Extensions`)?
@@ -99,6 +107,7 @@ pub fn station_hello(shared: &SharedConfig) -> ControlResponse {
         config_hash: if enabled { super::fleet_config::current_hash() } else { None },
         config_pending: if enabled { super::fleet_config::pending_secs() } else { None },
         rf_standby: Some(crate::service_control::is_standby()),
+        plutos: Some(crate::pluto::plutos(&cfg).into_iter().map(|p| crate::net_control::commands::PlutoInfo { host: p.host, cells: p.cells }).collect()),
     }
 }
 
@@ -228,6 +237,61 @@ pub fn set_rf_standby(standby: bool) {
     } else {
         tracing::warn!("Fleet Control: RF on from the Brew server, starting the service again");
         crate::service_control::request_start();
+    }
+}
+
+/// What the worker does with `RebootPluto`.
+#[derive(Debug)]
+pub enum PlutoAction {
+    /// Answer at once with this (refused).
+    Reply(ControlResponse),
+    /// Reboot these hosts off the loop and answer `handle` when the SSH logins are done.
+    Reboot { handle: u32, hosts: Vec<String> },
+}
+
+/// Handle `RebootPluto` (`None` for every other command): check the switch, calls, update and
+/// the addresses against the config.
+pub fn pluto_command(command: &ControlCommand, enabled: bool, calls: usize, updating: bool, cfg: &tetra_config::bluestation::StackConfig) -> Option<PlutoAction> {
+    let ControlCommand::RebootPluto { handle, hosts, during_call } = command else { return None };
+    let handle = *handle;
+    let reply = |ok, c, m: &str| Some(PlutoAction::Reply(result(handle, ok, c, m)));
+    if !enabled {
+        return Some(PlutoAction::Reply(off(handle)));
+    }
+    if updating || crate::pluto::running() {
+        return reply(false, code::BUSY, if updating { "An update is running" } else { "A Pluto reboot is already running" });
+    }
+    if calls > 0 && !during_call {
+        return reply(false, code::CALL_ACTIVE, "A call is in progress");
+    }
+    let (ok, unknown) = crate::pluto::select(cfg, hosts);
+    if !unknown.is_empty() {
+        return reply(false, code::UNKNOWN_HOST, &format!("Not a Pluto of this station: {}", unknown.join(", ")));
+    }
+    if ok.is_empty() {
+        return reply(false, code::NO_PLUTO, "This station has no Pluto with an IP address");
+    }
+    Some(PlutoAction::Reboot { handle, hosts: ok })
+}
+
+/// The answer to a Pluto reboot (runs the SSH logins; call it off the worker loop).
+pub fn pluto_reboot_result(handle: u32, hosts: &[String], login: &tetra_config::bluestation::CfgPluto) -> ControlResponse {
+    tracing::warn!("Fleet Control: Pluto reboot requested by the Brew server for {}", hosts.join(", "));
+    pluto_answer(handle, crate::pluto::reboot(hosts, login, true))
+}
+
+fn pluto_answer(handle: u32, outcome: Result<Vec<crate::pluto::RebootResult>, crate::pluto::Refused>) -> ControlResponse {
+    match outcome {
+        Err(crate::pluto::Refused::Busy) => result(handle, false, code::BUSY, "A Pluto reboot is already running"),
+        Err(crate::pluto::Refused::NoPluto) => result(handle, false, code::NO_PLUTO, "This station has no Pluto with an IP address"),
+        Ok(results) => {
+            let text = results.iter().map(|r| format!("Pluto {}: {}", r.host, r.message)).collect::<Vec<_>>().join("; ");
+            if results.iter().any(|r| r.ok) {
+                result(handle, true, code::OK, &format!("{text}; the service restarts when the Pluto is back"))
+            } else {
+                result(handle, false, code::FAILED, &text)
+            }
+        }
     }
 }
 
@@ -433,8 +497,8 @@ mod tests {
 
     #[test]
     fn capabilities_list_update_only_with_an_ota() {
-        assert_eq!(capabilities(false), vec!["fleet-v1", "maintenance-v1", "restart-v1", "rf-standby-v1", "metrics-v1"]);
-        assert_eq!(capabilities(true), vec!["fleet-v1", "maintenance-v1", "restart-v1", "rf-standby-v1", "metrics-v1", "update-v1", "update-live-v1"]);
+        assert_eq!(capabilities(false), vec!["fleet-v1", "maintenance-v1", "restart-v1", "rf-standby-v1", "metrics-v1", "pluto-reboot-v1"]);
+        assert_eq!(capabilities(true), vec!["fleet-v1", "maintenance-v1", "restart-v1", "rf-standby-v1", "metrics-v1", "pluto-reboot-v1", "update-v1", "update-live-v1"]);
     }
 
     fn prog(running: bool, stage: OtaStage, percent: u8) -> Progress {
@@ -505,6 +569,38 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn pluto_reboot_checks() {
+        let base = "config_version = \"0.6\"\nstack_mode = \"Bs\"\n[phy_io]\nbackend = \"None\"\n[phy_io.soapysdr]\ndevice = \"driver=plutosdr,uri=ip:192.168.0.29\"\ntx_freq = 438025000.0\nrx_freq = 428025000.0\n[net_info]\nmcc = 901\nmnc = 9999\n[cell_info]\nmain_carrier = 1521\nfreq_band = 4\nfreq_offset = 0\nduplex_spacing = 4\nreverse_operation = false\nlocation_area = 1\ncolour_code = 1\n";
+        let cfg = tetra_config::bluestation::parsing::from_toml_str(base).unwrap();
+        let no_pluto = tetra_config::bluestation::parsing::from_toml_str(&base.replace("driver=plutosdr,uri=ip:192.168.0.29", "driver=sx")).unwrap();
+        let cmd = |hosts: &[&str], during_call| ControlCommand::RebootPluto { handle: 3, hosts: hosts.iter().map(|h| h.to_string()).collect(), during_call };
+        let code = |a: Option<PlutoAction>| match a {
+            Some(PlutoAction::Reply(ControlResponse::CommandResult { ok, code, .. })) => (ok, code),
+            other => panic!("expected a refusal, got {other:?}"),
+        };
+        assert_eq!(code(pluto_command(&cmd(&[], false), false, 0, false, &cfg)), (false, code::FLEET_CONTROL_OFF.into()));
+        assert_eq!(code(pluto_command(&cmd(&[], false), true, 1, false, &cfg)), (false, code::CALL_ACTIVE.into()));
+        assert_eq!(code(pluto_command(&cmd(&[], false), true, 0, true, &cfg)), (false, code::BUSY.into()));
+        assert_eq!(code(pluto_command(&cmd(&["10.0.0.1"], false), true, 0, false, &cfg)), (false, code::UNKNOWN_HOST.into()));
+        assert_eq!(code(pluto_command(&cmd(&[], false), true, 0, false, &no_pluto)), (false, code::NO_PLUTO.into()));
+        match pluto_command(&cmd(&[], true), true, 1, false, &cfg) {
+            Some(PlutoAction::Reboot { handle: 3, hosts }) => assert_eq!(hosts, vec!["192.168.0.29".to_string()], "empty = all, during_call allows it"),
+            other => panic!("expected a reboot, got {other:?}"),
+        }
+        assert!(pluto_command(&ControlCommand::FleetPing { handle: 1 }, true, 0, false, &cfg).is_none());
+        let c = ControlCodecJson.decode_command(br#"{"RebootPluto":{"handle":9}}"#).unwrap();
+        assert!(matches!(c, ControlCommand::RebootPluto { handle: 9, ref hosts, during_call: false } if hosts.is_empty()));
+        // Answers.
+        let ok = vec![crate::pluto::RebootResult { host: "a".into(), ok: true, message: "reboot started".into() }, crate::pluto::RebootResult { host: "b".into(), ok: false, message: "not reachable".into() }];
+        let ControlResponse::CommandResult { ok: true, code: c, message, .. } = pluto_answer(1, Ok(ok)) else { panic!() };
+        assert_eq!(c, code::OK);
+        assert!(message.contains("Pluto b: not reachable"));
+        let bad = vec![crate::pluto::RebootResult { host: "a".into(), ok: false, message: "login refused".into() }];
+        assert!(matches!(pluto_answer(1, Ok(bad)), ControlResponse::CommandResult { ok: false, ref code, .. } if code == code::FAILED));
+    }
+
+    #[test]
     fn rf_standby_outcomes() {
         let never = |_| panic!("must not switch");
         let cmd = |standby, during_call| ControlCommand::SetRfStandby { handle: 1, standby, during_call };
@@ -550,6 +646,7 @@ mod tests {
             config_hash: None,
             config_pending: None,
             rf_standby: None,
+            plutos: None,
         };
         let json: serde_json::Value = serde_json::from_slice(&codec.encode_response(&hello)).unwrap();
         assert_eq!(

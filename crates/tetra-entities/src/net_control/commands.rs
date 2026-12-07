@@ -178,6 +178,20 @@ pub enum ControlCommand {
         during_call: bool,
     },
 
+    /// Fleet Control (`pluto-reboot-v1`): reboot Pluto SDRs of the station over SSH and restart
+    /// the service once they answer again. `hosts`: addresses from the hello's `plutos` (empty =
+    /// every Pluto of the station); the station only contacts addresses of its own config.
+    /// Answered with a [`ControlResponse::CommandResult`] when the SSH logins are done: `ok` (at
+    /// least one Pluto reboots), `failed`, `no_pluto`, `unknown_host`, `busy`, `call_active`,
+    /// `fleet_control_off`.
+    RebootPluto {
+        handle: u32,
+        #[serde(default)]
+        hosts: Vec<String>,
+        #[serde(default)]
+        during_call: bool,
+    },
+
     /// Fleet Control (`config-v1`): read the config. Answered with a [`ControlResponse::ConfigInfo`]
     /// (the settings of the Infrastructure page as JSON, the file as TOML, both without passwords
     /// and keys, and the config hash).
@@ -211,6 +225,15 @@ pub enum ControlCommand {
     /// Fleet Control (`config-v1`): go back to the config before the last `SetConfig` at once and
     /// restart. Answered with a [`ControlResponse::CommandResult`]: `ok`, `not_pending`.
     RollbackConfig { handle: u32 },
+}
+
+/// A Pluto SDR of the station in the hello (`pluto-reboot-v1`).
+#[derive(Debug, Clone, PartialEq, Eq, Encode, Decode, Serialize, Deserialize)]
+pub struct PlutoInfo {
+    /// Address from the SDR's `uri=ip:<host>`.
+    pub host: String,
+    /// Cell ids on this Pluto.
+    pub cells: Vec<u8>,
 }
 
 /// A JSON document inside a control message: plain JSON on the wire (the server sends and gets an
@@ -270,6 +293,7 @@ impl ControlCommand {
             | Self::SetMaintenance { .. }
             | Self::RestartStation { .. }
             | Self::SetRfStandby { .. }
+            | Self::RebootPluto { .. }
             | Self::GetConfig { .. }
             | Self::SetConfig { .. }
             | Self::ConfirmConfig { .. }
@@ -316,6 +340,10 @@ pub enum ControlResponse {
         /// dashboard), the transmitter is off. Older stations leave it out.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         rf_standby: Option<bool>,
+        /// Pluto SDRs the station can reboot (`pluto-reboot-v1`): address and cells. Older
+        /// stations leave it out.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        plutos: Option<Vec<PlutoInfo>>,
     },
 
     /// Fleet Control: the answer to every Fleet Control command, correlated by `handle`.

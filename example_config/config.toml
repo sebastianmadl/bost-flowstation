@@ -715,6 +715,16 @@ voice_service = true
 
 ###############################################################################
 
+# OPTIONAL: SSH login of the Pluto SDRs. The power menu (Restart Pluto SDR) and the Brew server
+# (Fleet Control) reboot a Pluto whose receive stream stalled, at the address of its device
+# (uri=ip:...), then restart the service. Without this section the factory login applies.
+#
+# [pluto]
+# ssh_user = "root"           # default root
+# ssh_password = "analog"     # default analog
+
+###############################################################################
+
 # OPTIONAL: Web dashboard — accessible at https://<BTS-IP>/ (HTTP :80 redirects to HTTPS)
 #
 # Live view of terminals, active calls, log, config editor, kick and SDS.

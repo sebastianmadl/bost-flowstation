@@ -232,6 +232,25 @@ impl<T: NetworkTransport> ControlWorker<T> {
             self.send_response(&response);
             return;
         }
+        let pluto_cfg = self.shared.as_ref().map(|c| c.config());
+        if let Some(cfg) = pluto_cfg.as_deref() {
+            match fleet::pluto_command(&command, self.fleet_enabled(), crate::net_dashboard::ota_remote::active_calls(), updating, cfg) {
+                Some(fleet::PlutoAction::Reply(response)) => {
+                    self.send_response(&response);
+                    return;
+                }
+                Some(fleet::PlutoAction::Reboot { handle, hosts }) => {
+                    // SSH logins take seconds: off the loop, the loop sends the answer.
+                    let tx = self.async_tx.clone();
+                    let login = cfg.pluto.clone();
+                    let _ = std::thread::Builder::new().name("fleet-pluto-reboot".into()).spawn(move || {
+                        let _ = tx.send(fleet::pluto_reboot_result(handle, &hosts, &login));
+                    });
+                    return;
+                }
+                None => {}
+            }
+        }
         let ota = crate::net_dashboard::ota_remote::available();
         match fleet::update_command(&command, self.fleet_enabled(), ota, crate::net_dashboard::ota_remote::start) {
             Some(fleet::UpdateAction::Reply(response)) => {
@@ -617,7 +636,7 @@ mod tests {
                 other => panic!("expected a hello, got {other:?}"),
             })
             .collect();
-        assert_eq!(hellos, vec![(false, vec![]), (true, vec!["fleet-v1".to_string(), "maintenance-v1".to_string(), "restart-v1".to_string(), "rf-standby-v1".to_string(), "metrics-v1".to_string()]), (false, vec![])]);
+        assert_eq!(hellos, vec![(false, vec![]), (true, vec!["fleet-v1".to_string(), "maintenance-v1".to_string(), "restart-v1".to_string(), "rf-standby-v1".to_string(), "metrics-v1".to_string(), "pluto-reboot-v1".to_string()]), (false, vec![])]);
     }
 
     #[test]

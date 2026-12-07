@@ -4545,6 +4545,9 @@ label.cp-chk{display:flex;flex-direction:row;align-items:center;gap:8px;font-siz
           <button type="button" class="power-opt" id="power-opt-restart" role="menuitem" onclick="powerMenuRun('restart')">
             <span class="btn-icon" data-icon="restart"></span><span data-i18n="restart">Restart</span>
           </button>
+          <button type="button" class="power-opt" id="power-opt-pluto" role="menuitem" onclick="powerMenuRun('pluto')" style="display:none">
+            <span class="btn-icon" data-icon="rf"></span><span data-i18n="pluto_restart">Restart Pluto SDR</span>
+          </button>
           <button type="button" class="power-opt" id="power-opt-suspend" role="menuitem" onclick="powerMenuRun('suspend')">
             <span class="btn-icon" data-icon="power"></span><span id="power-opt-suspend-label" data-i18n="svc_suspend">Suspend</span>
           </button>
@@ -7655,6 +7658,19 @@ label.cp-chk{display:flex;flex-direction:row;align-items:center;gap:8px;font-siz
   </div>
 </div>
 
+<!-- ── Pluto restart (power menu): pick the Plutos to reboot over SSH ── -->
+<div class="modal-overlay" id="pluto-modal" role="dialog" aria-modal="true" aria-labelledby="pluto-modal-title">
+  <div class="modal">
+    <div class="modal-title" id="pluto-modal-title" data-i18n="pluto_restart">Restart Pluto SDR</div>
+    <div id="pluto-modal-body" style="font-size:14px;color:var(--text2);line-height:1.5;white-space:pre-line;margin:4px 0 10px" data-i18n="pluto_restart_body"></div>
+    <div id="pluto-modal-list" style="display:flex;flex-direction:column;gap:8px;margin:0 0 4px"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn" onclick="closePlutoModal(false)" data-i18n="cancel">Cancel</button>
+      <button type="button" class="btn btn-primary" id="pluto-modal-ok" onclick="closePlutoModal(true)" data-i18n="pluto_restart_go">Restart</button>
+    </div>
+  </div>
+</div>
+
 <!-- ── Dashboard prompt (replaces browser prompt) ── -->
 <div class="modal-overlay" id="dash-prompt-modal" role="dialog" aria-modal="true" aria-labelledby="dash-prompt-title">
   <div class="modal">
@@ -8604,6 +8620,18 @@ const LANGS={
     confirm_restart:'Restart Bost FlowStation?\nAll active calls will be dropped.',
     confirm_shutdown:'The BTS service will be suspended, but you can still access the Dashboard and start the service again from the web UI.\nDo you want to suspend the BTS?',
     confirm_suspend:'The BTS service will be suspended, but you can still access the Dashboard and start the service again from the web UI.\nDo you want to suspend the BTS?',
+    pluto_restart:'Restart Pluto SDR',
+    pluto_restart_go:'Restart',
+    pluto_restart_body:'The station logs in to the Pluto over SSH and reboots it. When the Pluto is back (about 30 to 60 s), the service restarts by itself. Calls on this station drop.',
+    pluto_restart_body_many:'Choose the Plutos to restart. The station logs in to each over SSH and reboots it. When they are back (about 30 to 60 s), the service restarts by itself. Calls on this station drop.',
+    pluto_cell_primary:'main cell',
+    pluto_cell_n:'cell {n}',
+    pluto_none:'This station has no Pluto with an IP address (uri=ip:... in the SDR device).',
+    pluto_running:'A Pluto restart is already running.',
+    pluto_failed:'The Pluto could not be restarted:',
+    pluto_partly:'Not every Pluto could be restarted:',
+    pluto_wait_title:'Pluto restarting',
+    pluto_wait_body:'The Pluto reboots. The service restarts as soon as it answers again, then this page reloads.',
     confirm_poweroff:'The BTS will power off completely. You will probably need to disconnect and reconnect the power supply to start it again.\nDo you want to fully power off the BTS?',
     confirm_start:'Start Bost FlowStation?\nThe service will restart and the page will reload.',
     confirm_logout:'Log out?',
@@ -9416,6 +9444,18 @@ const LANGS={
     confirm_restart:'¿Reiniciar Bost FlowStation?\nTodas las llamadas activas se interrumpirán.',
     confirm_shutdown:'Se suspenderá el servicio de BTS, pero podrá seguir accediendo al panel Dashboard e iniciar de nuevo el servicio desde WEB.\n¿Desea suspender la BTS?',
     confirm_suspend:'Se suspenderá el servicio de BTS, pero podrá seguir accediendo al panel Dashboard e iniciar de nuevo el servicio desde WEB.\n¿Desea suspender la BTS?',
+    pluto_restart:'Reiniciar Pluto SDR',
+    pluto_restart_go:'Reiniciar',
+    pluto_restart_body:'La estación entra en el Pluto por SSH y lo reinicia. Cuando el Pluto vuelve (unos 30 a 60 s), el servicio se reinicia solo. Las llamadas de esta estación se cortan.',
+    pluto_restart_body_many:'Elija los Pluto que quiere reiniciar. La estación entra en cada uno por SSH y lo reinicia. Cuando vuelven (unos 30 a 60 s), el servicio se reinicia solo. Las llamadas de esta estación se cortan.',
+    pluto_cell_primary:'celda principal',
+    pluto_cell_n:'celda {n}',
+    pluto_none:'Esta estación no tiene ningún Pluto con dirección IP (uri=ip:... en el dispositivo SDR).',
+    pluto_running:'Ya hay un reinicio de Pluto en curso.',
+    pluto_failed:'No se pudo reiniciar el Pluto:',
+    pluto_partly:'No se pudieron reiniciar todos los Pluto:',
+    pluto_wait_title:'Reiniciando el Pluto',
+    pluto_wait_body:'El Pluto se reinicia. El servicio se reinicia en cuanto responda de nuevo y luego esta página se recarga.',
     confirm_poweroff:'Se apagará la BTS por completo. Es probable que para volver a iniciarla, deba desconectar y conectar de nuevo la alimentación.\n¿Desea apagar por completo la BTS?',
     confirm_start:'¿Iniciar Bost FlowStation?\nEl servicio se reiniciará y la página se recargará.',
     confirm_logout:'¿Cerrar sesión?',
@@ -12521,7 +12561,7 @@ function togglePowerPop(e){
   if(!pop)return;
   const open=pop.classList.toggle('open');
   if(btn)btn.setAttribute('aria-expanded',open?'true':'false');
-  if(open)syncPowerMenuUi();
+  if(open){syncPowerMenuUi();loadPlutos();}
 }
 function closePowerPop(){
   const pop=document.getElementById('power-pop'),btn=document.getElementById('power-menu-btn');
@@ -12542,6 +12582,8 @@ function syncPowerMenuUi(){
   if(lab)lab.textContent=serviceStandby?t('svc_start'):t('svc_suspend');
   const restart=document.getElementById('power-opt-restart');
   if(restart)restart.disabled=!!serviceStandby;
+  const pl=document.getElementById('power-opt-pluto');
+  if(pl){pl.style.display=plutoList.length?'':'none';pl.disabled=plutoRunning;}
   const btn=document.getElementById('power-menu-btn');
   if(btn){
     btn.title=t('top_power_menu_hint');
@@ -12558,6 +12600,7 @@ function syncPowerMenuUi(){
 function powerMenuRun(action){
   closePowerPop();
   if(action==='restart')restartService();
+  else if(action==='pluto')restartPlutos();
   else if(action==='suspend')toggleServicePower();
   else if(action==='poweroff')poweroffHost();
 }
@@ -18610,6 +18653,69 @@ async function poweroffHost(){
   const modal=document.getElementById('svc-powering-off-modal');
   if(modal)modal.classList.add('open');
 }
+
+// ── Pluto restart (power menu) ──────────────────────────────────────────────
+// A Pluto whose receive stream stalls only recovers after a reboot of the Pluto itself. The
+// station logs in over SSH ([pluto] ssh_user / ssh_password, factory root / analog) to the
+// addresses of its SDRs (uri=ip:...), reboots them and restarts the service once they are back.
+let plutoList=[],plutoRunning=false,_plutoResolve=null;
+async function loadPlutos(){
+  try{
+    const r=await fetch('/api/pluto',{credentials:'same-origin'});
+    if(!r.ok)return;
+    const d=await r.json();
+    plutoList=Array.isArray(d.plutos)?d.plutos:[];
+    plutoRunning=!!d.running;
+  }catch{}
+  syncPowerMenuUi();
+}
+function plutoLabel(p){
+  const cells=(p.cells||[]).map(c=>c===0?t('pluto_cell_primary'):t('pluto_cell_n',{n:c})).join(', ');
+  return 'Pluto '+p.host+(cells?' · '+cells:'');
+}
+function openPlutoModal(){
+  const list=document.getElementById('pluto-modal-list');
+  if(list)list.innerHTML=plutoList.map((p,i)=>'<label style="display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer"><input type="checkbox" class="pluto-pick" data-host="'+escHtml(p.host)+'" checked onchange="plutoPickChanged()"> <span>'+escHtml(plutoLabel(p))+'</span></label>').join('');
+  const body=document.getElementById('pluto-modal-body');
+  if(body)body.textContent=t(plutoList.length>1?'pluto_restart_body_many':'pluto_restart_body');
+  plutoPickChanged();
+  return new Promise(resolve=>{
+    _plutoResolve=resolve;
+    const m=document.getElementById('pluto-modal');if(m)m.classList.add('open');
+  });
+}
+function plutoPickChanged(){
+  const ok=document.getElementById('pluto-modal-ok');
+  if(ok)ok.disabled=!document.querySelector('.pluto-pick:checked');
+}
+function closePlutoModal(ok){
+  const m=document.getElementById('pluto-modal');if(m)m.classList.remove('open');
+  const hosts=[...document.querySelectorAll('.pluto-pick:checked')].map(e=>e.dataset.host);
+  const r=_plutoResolve;_plutoResolve=null;
+  if(r)r(ok?hosts:null);
+}
+async function restartPlutos(){
+  await loadPlutos();
+  if(!plutoList.length){await dashAlert(t('pluto_restart'),t('pluto_none'));return;}
+  if(plutoRunning){await dashAlert(t('pluto_restart'),t('pluto_running'));return;}
+  const hosts=await openPlutoModal();
+  if(!hosts||!hosts.length)return;
+  let d=null;
+  try{
+    const r=await fetch('/api/pluto/reboot',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({hosts})});
+    if(!r.ok){await dashAlert(t('pluto_restart'),await r.text());return;}
+    d=await r.json();
+  }catch{await dashAlert(t('pluto_restart'),t('conn_error'));return;}
+  const res=Array.isArray(d.results)?d.results:[];
+  const failed=res.filter(x=>!x.ok);
+  if(!d.ok){
+    await dashAlert(t('pluto_restart'),t('pluto_failed')+'\n'+failed.map(x=>'Pluto '+x.host+': '+x.message).join('\n'));
+    return;
+  }
+  if(failed.length)await dashAlert(t('pluto_restart'),t('pluto_partly')+'\n'+failed.map(x=>'Pluto '+x.host+': '+x.message).join('\n'));
+  beginServiceRestartWait({title:t('pluto_wait_title'),body:t('pluto_wait_body')});
+}
+document.addEventListener('DOMContentLoaded',loadPlutos);
 
 let serviceStandby=false;
 let serviceStatusTimer=null;

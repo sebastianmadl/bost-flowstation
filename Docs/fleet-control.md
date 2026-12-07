@@ -65,7 +65,7 @@ Only on a control connection whose HTTP 101 names `fleet-control`:
 - `StationHello {protocol: 1, version, brew_login, mcc, mnc, fleet_control,
   capabilities}` right after connecting and whenever the switch changes (also
   to off, so the server can drop the station from its list and log it).
-  `capabilities` is e.g. `["fleet-v1", "maintenance-v1", "restart-v1", "rf-standby-v1", "metrics-v1", "config-v1", "update-v1", "update-live-v1"]` while the switch is on
+  `capabilities` is e.g. `["fleet-v1", "maintenance-v1", "restart-v1", "rf-standby-v1", "pluto-reboot-v1", "metrics-v1", "config-v1", "update-v1", "update-live-v1"]` while the switch is on
   (`update-v1` only while the dashboard runs, because the OTA lives there),
   empty while off. A hello is sent again when `update-v1` appears later.
 - `CommandResult {handle, ok, code, message}` for every Fleet Control command.
@@ -211,6 +211,41 @@ the worker sends a new hello when it changes, so a Suspend on the dashboard
 shows on the server too. `FleetMetrics` report `rf: "standby"` per cell while
 suspended. The Brew link stops with the stack, so the server shows the
 station as Standby (control channel up) instead of offline.
+
+## Pluto restart (`pluto-reboot-v1`)
+
+A Pluto SDR whose receive stream stalls (`recoverable RX Timeout` once a
+second with a rising counter) only recovers after a reboot of the Pluto
+itself; a service restart does not help. The station reboots its Plutos over
+SSH:
+
+- Which Plutos: every SDR `device` with `driver=plutosdr` and `uri=ip:<host>`
+  (primary `[phy_io.soapysdr]` and each `[[cells]]`); one entry per address with
+  the cells on it. A Pluto on USB has no address and is not offered. Only these
+  addresses are ever contacted, never one from a request.
+- Login: `[pluto] ssh_user` / `ssh_password` (both optional, factory login
+  `root` / `analog`). `ssh_password` is redacted like every password in
+  `GetConfig`. The station runs `ssh` (package `openssh-client`, installed by
+  `install-bost.sh`) with the password from a short-lived `SSH_ASKPASS` helper
+  and the environment, no host key checks (a Pluto makes a new key with each
+  firmware), and runs `reboot`.
+- After the reboot the station watches the Pluto's IIO daemon (TCP 30431):
+  first until it stops answering (at most 33 s, so a Pluto still shutting down
+  is not taken for one that is back), then until it answers again (at most
+  150 s); after 5 s more it restarts the service so the radio stack opens a
+  fresh stream (not while suspended).
+
+`StationHello` carries `plutos: [{host, cells}]`. `RebootPluto {handle, hosts,
+during_call}` (`hosts` empty = all) → `CommandResult` once the SSH logins are
+done (seconds): `ok` (at least one Pluto reboots; `message` names each one's
+outcome), `failed` (none did, e.g. `login refused`, `not reachable`),
+`no_pluto`, `unknown_host`, `busy` (an update or a Pluto restart is running),
+`call_active` (a call is in progress and `during_call` is false),
+`fleet_control_off`. The dashboard has the same in its power menu (**Restart
+Pluto SDR**, only shown with a Pluto): `GET /api/pluto` →
+`{plutos, running}`, `POST /api/pluto/reboot {"hosts": [...]}` →
+`{ok, results: [{host, ok, message}], restart}`. Code `crate::pluto`,
+`net_control::fleet::pluto_command`.
 
 ## Station config (`config-v1`)
 
