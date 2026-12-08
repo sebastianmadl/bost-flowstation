@@ -2,6 +2,10 @@
 
 Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), which the dashboard OTA reads and shows the sections after your current version from. Both files carry the same entries.
 
+## v0.7.8 — Group calls: local radios heard again after a network over
+
+- **Group call: the local radios hear each other again after a network talker.** When somebody on the network (Brew) had talked in a group call and a radio of this station keyed up during the hang time, the other radios here showed the call but heard nothing; the voice only went to the network. The station now hands the channel back to its own radios as soon as a local radio gets the floor. Seen with an MTM5400 and an MTP850 on one station; simulated, not yet tested on air.
+
 ## v0.7.7 — Status acknowledgement on by default
 
 - **Status acknowledgement is on by default.** The station now answers a radio's status with FE00 / FE05 (TCCA TTR 001-01, 11.2 table 11 and 11.3) without anything being set; until now it needed `[status] ack = true`. A status the Brew server sends to a radio counts there as the radio's status once this answer comes back.

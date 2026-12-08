@@ -4,6 +4,10 @@ Notas para operadores. El dashboard OTA muestra las secciones posteriores a tu v
 
 English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 
+## v0.7.8 — Llamadas de grupo: los terminales locales se oyen otra vez tras un turno de la red
+
+- **Llamada de grupo: los terminales locales se oyen otra vez después de un turno de la red.** Cuando alguien de la red (Brew) había hablado en una llamada de grupo y un terminal de esta estación pulsaba el PTT durante el tiempo de espera (hangtime), los demás terminales de aquí veían la llamada pero no oían nada; la voz solo iba a la red. La estación devuelve ahora el canal a sus propios terminales en cuanto un terminal local recibe el turno de palabra. Visto con un MTM5400 y un MTP850 en una estación; simulado, aún no probado en el aire.
+
 ## v0.7.7 — Acuse de estado activado por defecto
 
 - **El acuse de estado está activado por defecto.** La estación responde ahora al estado de un terminal con FE00 / FE05 (TCCA TTR 001-01, 11.2 tabla 11 y 11.3) sin configurar nada; hasta ahora hacía falta `[status] ack = true`. Un estado que el servidor Brew envía a un terminal cuenta allí como el estado del terminal cuando vuelve esta respuesta.
