@@ -2,6 +2,15 @@
 
 Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), which the dashboard OTA reads and shows the sections after your current version from. Both files carry the same entries.
 
+## v0.7.9 — Authentication: SC3 radios stay reachable, SC1 with K fixed
+
+- **SC3: a radio no longer goes deaf after one lost acknowledgement.** Each authentication gives the radio a new key (DCK). When the radio's acknowledgement of the registration accept got lost on air, the station kept the old key while the radio already used the new one; from then on neither understood the other (talkgroup change and PTT did nothing) until the radio was switched off and on. The station now takes the new key after the last repeat of the accept, as EN 300 392-7 clause 4.5.5.1 says.
+- **The presence check no longer gives every radio a new key.** With `presence_check_secs` set, every answer to the presence check was authenticated again, so an SC3 radio got a new key every 30 seconds. A radio that answers encrypted under its current key is now authenticated again only after the periodic registration interval (`periodic_registration_secs`, default one hour).
+- **SC1 with K.** The accept of an authenticated registration now carries the authentication result, as with SC3 (EN 300 392-7 clause A.7.1). A radio that challenges the station itself while registering (an MTP850Ex showed "authentication failure") is now answered both ways and registered; with `mutual_authentication = false` it got no answer at all. With `authentication = "required"` the cell now also broadcasts "authentication required".
+- **SC3: registration without encryption.** A radio that tries to register in clear on an SC3 cell is now refused with "ciphering required" (EN 300 392-7 clause 6.7.4), so it can retry encrypted, instead of "requested cipher key type not available".
+- **Dashboard: warning when the presence check is on.** After every login the dashboard checks whether the presence check runs on any cell (running station or saved config). If it does, it warns that the check causes trouble with many radios and strongly recommends switching it off: "Switch off now" sets it to 0 on every cell and reads the result back. Keeping it on needs a confirmation that errors can occur and that the check is the first thing to switch off then. The answer is stored (`setup.json`), so the warning does not come again. In all dashboard languages.
+- Simulated, not yet tested on air.
+
 ## v0.7.8 — Group calls: local radios heard again after a network over
 
 - **Group call: the local radios hear each other again after a network talker.** When somebody on the network (Brew) had talked in a group call and a radio of this station keyed up during the hang time, the other radios here showed the call but heard nothing; the voice only went to the network. The station now hands the channel back to its own radios as soon as a local radio gets the floor. Seen with an MTM5400 and an MTP850 on one station; simulated, not yet tested on air.

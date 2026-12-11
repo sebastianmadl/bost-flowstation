@@ -4551,6 +4551,22 @@ fn handle_connection(
     } else if req_line.contains("POST /api/roaming") {
         let (inner, body_str) = read_post_body(stream);
         serve_roaming_save(inner, &config_path, &shared_config, &body_str);
+    } else if req_line.contains("GET /api/presence-check") {
+        let mut s = stream;
+        drain_http_headers(&mut s);
+        http_json_response(s, 200, &crate::net_dashboard::roaming::presence_check_status(&config_path, shared_config.as_ref()).to_string());
+    } else if req_line.contains("POST /api/presence-check/off") {
+        let (inner, _) = read_post_body(stream);
+        serve_presence_off(inner, &config_path, &shared_config);
+    } else if req_line.contains("POST /api/presence-check/answer") {
+        let (inner, body_str) = read_post_body(stream);
+        let result = serde_json::from_str::<serde_json::Value>(&body_str)
+            .map_err(|e| format!("invalid JSON: {e}"))
+            .and_then(|v| crate::net_dashboard::roaming::apply_presence_answer(&config_path, &v));
+        match result {
+            Ok(()) => http_response(inner, 200, "saved"),
+            Err(e) => http_response(inner, 400, &e),
+        }
     } else if is_fleet_banner_request(&req_line) {
         let mut s = stream;
         drain_http_headers(&mut s);
@@ -6349,6 +6365,24 @@ fn serve_roaming_save(stream: PrefixedConn, config_path: &str, shared: &Option<t
     };
     match crate::net_dashboard::roaming::apply_roaming(&original, &req) {
         Ok(text) => apply_cells_config(stream, config_path, shared, &text, "Infrastructure settings saved".to_string()),
+        Err(e) => http_response(stream, 400, &e),
+    }
+}
+
+/// POST /api/presence-check/off — the notice after login: switches the presence check off on
+/// every cell (`roaming::presence_check_off`); applied live where possible, else restarts. The
+/// answer "off" is stored in `setup.json`, so the notice does not come again.
+fn serve_presence_off(stream: PrefixedConn, config_path: &str, shared: &Option<tetra_config::bluestation::SharedConfig>) {
+    let original = match std::fs::read_to_string(config_path) {
+        Ok(s) => s,
+        Err(e) => return http_response(stream, 500, &format!("cannot read config: {e}")),
+    };
+    match crate::net_dashboard::roaming::presence_check_off(&original) {
+        Ok(text) => {
+            apply_cells_config(stream, config_path, shared, &text, "Presence check switched off".to_string());
+            // The notice has its answer once the saved config really has it off.
+            crate::net_dashboard::roaming::remember_presence_off(config_path);
+        }
         Err(e) => http_response(stream, 400, &e),
     }
 }
