@@ -2,6 +2,10 @@
 
 Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), which the dashboard OTA reads and shows the sections after your current version from. Both files carry the same entries.
 
+## v0.8.2 — Stun and unstun a radio from the Brew server (from upstream)
+
+- **Stun and unstun a radio from the Brew server.** With a server offering `ms-disable`, the station sends D-DISABLE (temporary only) or D-ENABLE (TS 100 392-7 clause 5.4), tells the server what the radio answered (U-DISABLE STATUS) and serves no calls, SDS or status from a disabled radio (location reports still pass). The command is not authenticated. Not yet tested on air.
+
 ## v0.8.1 — Guests and own radios in one group on a station with its own MCC/MNC; a guest's call stays in its network
 
 - **Station with an MCC/MNC the Brew server has no link for: its groups and the server's are one.** A station may broadcast another MCC/MNC than its Brew server (for example 901/1234 on a server of 901/9999). The server has no link for that network and treats it as its own. The station kept the two apart: a radio of the server's network that migrated onto the cell got an address of its own ((V)GSSI) for "its" group 9, the cell's own radios listened on GSSI 9, so in a call only one of the two heard it, and a group call from the server was dropped when no migrated radio had the group ("not this cell's network, dropped" in the log). On such a station group 9 of the server's network and group 9 of the cell are now one group: the migrated radio gets the cell's GSSI 9 as its (V)GSSI (TS 100 392-2 clause 16.8.7; the visited network chooses the value, EN 300 392-1 clause 7.2.2), and calls from the server go out on it, with any server version. Both kinds of radios hear each other and the network, and both can talk. A network the server links to (for example TetraPack) stays apart as before. A radio registered before the update gets the new address when it registers again (it does so after the restart). Not yet validated on air.

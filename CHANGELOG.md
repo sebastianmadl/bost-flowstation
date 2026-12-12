@@ -4,6 +4,10 @@ Notas para operadores. El dashboard OTA muestra las secciones posteriores a tu v
 
 English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 
+## v0.8.2 — Desactivar y reactivar un terminal desde el servidor Brew (de upstream)
+
+- **Desactivar y reactivar un terminal desde el servidor Brew (stun / unstun).** Con un servidor que ofrece `ms-disable`, la estación envía D-DISABLE (solo temporal) o D-ENABLE (TS 100 392-7, cláusula 5.4), informa al servidor de la respuesta del terminal (U-DISABLE STATUS) y no atiende las llamadas, SDS ni estados de un terminal desactivado (los informes de posición siguen pasando). Sin autenticación del comando. Aún no probado en el aire.
+
 ## v0.8.1 — Visitantes y radios propias en un solo grupo en una estación con MCC/MNC propio; la llamada de un visitante se queda en su red
 
 - **Estación con un MCC/MNC para el que el servidor Brew no tiene enlace: sus grupos y los del servidor son uno.** Una estación puede emitir otro MCC/MNC que su servidor Brew (por ejemplo 901/1234 en un servidor de 901/9999). El servidor no tiene enlace para esa red y la trata como propia. La estación mantenía las dos separadas: una radio de la red del servidor que migraba a la celda recibía una dirección propia ((V)GSSI) para "su" grupo 9, las radios propias de la celda escuchaban en el GSSI 9, así que en una llamada solo la oía una de las dos, y una llamada de grupo del servidor se descartaba cuando ninguna radio migrada tenía el grupo ("not this cell's network, dropped" en el log). En una estación así el grupo 9 de la red del servidor y el grupo 9 de la celda son ahora un solo grupo: la radio migrada recibe el GSSI 9 de la celda como su (V)GSSI (TS 100 392-2 cláusula 16.8.7; la red visitada elige el valor, EN 300 392-1 cláusula 7.2.2), y las llamadas del servidor salen por él, con cualquier versión del servidor. Las dos clases de radios se oyen entre sí y a la red, y las dos pueden hablar. Una red a la que el servidor tiene enlace (por ejemplo TetraPack) sigue separada como antes. Una radio registrada antes de la actualización recibe la dirección nueva cuando se registra de nuevo (lo hace tras el reinicio). Aún no validado en el aire.
