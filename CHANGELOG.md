@@ -4,6 +4,10 @@ Notas para operadores. El dashboard OTA muestra las secciones posteriores a tu v
 
 English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 
+## v0.8.4 — Telegram: un aviso de retransmisión por terminal cada 10 minutos
+
+- **Telegram: un aviso de retransmisión por terminal cada 10 minutos.** Un terminal que no se alcanza (apagado, fuera de cobertura o en programación) no contesta a ninguna comprobación de presencia, y cada una dejaba el aviso "exhausted retransmissions" en Telegram, con `presence_check_secs = 30` uno por minuto. Ahora llega como mucho uno por terminal cada 10 minutos; el log los sigue teniendo todos.
+
 ## v0.8.3 — Un traspaso durante la transmisión ya no es un aviso de la estación
 
 - **Un traspaso durante la transmisión ya no es un aviso de la estación.** Cuando un terminal que está hablando pasa a otra estación (por ejemplo, un cambio de celda anunciado de tipo 3), la estación que deja termina su turno como antes, pero el log lo indica como información ("talker left the cell (handover)"), no como aviso "UL inactivity timeout", y ya no llega a Telegram como aviso de la estación. Una transmisión que se corta sin traspaso sigue siendo un aviso.

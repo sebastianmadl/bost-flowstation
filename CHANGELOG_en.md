@@ -2,6 +2,10 @@
 
 Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), which the dashboard OTA reads and shows the sections after your current version from. Both files carry the same entries.
 
+## v0.8.4 — Telegram: one retransmission warning per radio every 10 minutes
+
+- **Telegram: one retransmission warning per radio every 10 minutes.** A radio that cannot be reached (switched off, out of coverage or being programmed) answers no presence check, and each one put the warning "exhausted retransmissions" on Telegram, with `presence_check_secs = 30` one a minute. Now at most one per radio every 10 minutes reaches Telegram; the log still has them all.
+
 ## v0.8.3 — A handover while transmitting is no longer a station warning
 
 - **A handover while transmitting is no longer a station warning.** When a radio that is talking moves to another station (for example an announced type 3 cell change), the station it leaves ends its over as before, but logs it as information ("talker left the cell (handover)") instead of the warning "UL inactivity timeout", and it no longer reaches Telegram as a station warning. An over that breaks off without a handover is still a warning.
