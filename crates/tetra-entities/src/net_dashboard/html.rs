@@ -1739,6 +1739,8 @@ tr.row-emergency td:first-child{box-shadow:inset 3px 0 0 var(--danger);}
   margin-bottom:18px;padding-bottom:12px;border-bottom:1px solid var(--border);
 }
 .modal-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;}
+/* Presence check notice: "Keep it on" stays visibly disabled until the risk is acknowledged. */
+#presence-modal .btn:disabled{opacity:.45;cursor:not-allowed;}
 .form-row{margin-bottom:12px;}
 .wx-src{font-size:12px;color:var(--muted);}
 .wx-src a{color:var(--accent);text-decoration:underline;text-underline-offset:2px;}
@@ -7648,6 +7650,22 @@ label.cp-chk{display:flex;flex-direction:row;align-items:center;gap:8px;font-siz
   </div>
 </div>
 
+<!-- Presence check notice after login (presenceLoginCheck). No close on Escape or outside
+     click: only the two answers are stored (setup.json presence_notice). Keeping it on needs the
+     acknowledgement ticked. -->
+<div class="modal-overlay" id="presence-modal" role="dialog" aria-modal="true" aria-labelledby="presence-modal-title">
+  <div class="modal">
+    <div class="modal-title" id="presence-modal-title" style="display:flex;align-items:center;gap:8px;color:var(--warn)"><span class="banner-ico" data-icon="alert" style="color:var(--warn)"></span><span data-i18n="presence_notice_title">Presence check is on: please switch it off!</span></div>
+    <div id="presence-modal-body" style="font-size:14px;color:var(--text2);line-height:1.5;white-space:pre-line;margin:4px 0 0"></div>
+    <label class="wifi-modal-check" style="align-items:flex-start;margin-top:14px;line-height:1.4"><input type="checkbox" id="presence-modal-ack" onchange="presenceAckChanged()" style="margin-top:2px"> <span data-i18n="presence_notice_ack">I know what I am doing: the presence check can cause errors. If errors occur, I switch it off first.</span></label>
+    <div id="presence-modal-msg" style="font-size:12px;color:var(--danger);min-height:16px;margin-top:8px"></div>
+    <div class="modal-actions" style="flex-wrap:wrap">
+      <button type="button" class="btn" id="presence-modal-keep" onclick="presenceAnswer('keep_on')" data-i18n="presence_notice_keep" disabled>Keep it on</button>
+      <button type="button" class="btn btn-primary" id="presence-modal-off" onclick="presenceAnswer('off')" data-i18n="presence_notice_off">Switch off now (recommended)</button>
+    </div>
+  </div>
+</div>
+
 <!-- ── Dashboard prompt (replaces browser prompt) ── -->
 <div class="modal-overlay" id="dash-prompt-modal" role="dialog" aria-modal="true" aria-labelledby="dash-prompt-title">
   <div class="modal">
@@ -7979,6 +7997,7 @@ function paintIcons(root){
 // ── i18n ─────────────────────────────────────────────────────────────────
 const LANGS={
   en:{
+    presence_notice_title:'Presence check is on: please switch it off!',presence_notice_body:'This station sends every radio that was silent for {secs} s a D-LOCATION UPDATE COMMAND. That causes trouble with many radios: some show a short loss of signal or register anew at every check, and with authentication a check can start a new authentication. We strongly recommend switching it off.',presence_notice_off:'Switch off now (recommended)',presence_notice_keep:'Keep it on',presence_notice_ack:'I know what I am doing: the presence check can cause errors. If errors occur, I switch it off first.',presence_notice_done_title:'Presence check off',presence_notice_done:'The presence check is now off on every cell (checked on the running station).',presence_notice_still:'The presence check is still on: running {run} s, saved {cfg} s. Set it to 0 on the Infrastructure page.',presence_notice_gone:'When it is off, a radio that loses the connection without signing off stays active on this station until the next periodic registration check signs it off (every {period}).',presence_notice_gone_never:'When it is off, a radio that loses the connection without signing off stays active on this station, because the periodic registration check is off as well (periodic_registration_secs = 0).',presence_period_h:'{n} h',presence_period_min:'{n} min',
     cp_title:'SDRs and their cells',cp_help:'Every cell of this station on one page: which SDR carries it, its carriers, network, location area and encryption. Click a cell to edit it. Networks themselves are set up in the Multi Network card on the Infrastructure page. Saving checks the whole config first and restarts the station.',cp_fs:'Sample rate',cp_hw_edit:'SDR settings',cp_hw_hide:'Hide SDR settings',cp_new:'new',cp_primary:'primary',cp_sec:'Encryption',cp_sec_c1:'Clear (class 1)',cp_sec_c2:'Class 2 · TEA{ksg} · SCK {n}',cp_sec_c3:'Class 3 · TEA{ksg}',cp_sec_station:'station [security]',cp_sec_own:'own settings',cp_sec_inherit:'as cell 0',cp_unsaved:'Changed, not saved yet.',cp_ck_title:'Checks',cp_ck_mixed:'Network {net}: {cells} run different security classes. Cells of one network share the class: put them on different networks or give them the same class.',cp_ck_sc3:'Network {net}: class 3 needs its cell alone in its network ({cells}). Put it on its own network or choose class 1 or 2.',cp_ck_net:'Network {net}: {cells} all run class {c} (keys may differ per cell).',cp_ck_alone:'Network {net}: {cells}, class {c}.',cp_ck_la:'Network {net}: {cells} have different location areas, so radios register on every change between them (TS 100 392-2 clause 18.3.4.7.1a).',cp_ck_unused:'Network {net} is used by no cell: kept in the config, inactive (no Brew link).',cp_ck_fits:'The whole config passes the check and all carriers fit their SDR.',cp_station_title:'Set for the whole station (not per cell)',cp_st_sec:'Subscriber keys, E2EE, registration limits',cp_st_infra:'Networks, Brew links, Multi Network, reselection values',cp_st_cfg:'Band plan, TX power, Brew features, timers',cp_t_radio:'Radio',cp_t_net:'Network & area',cp_t_sec:'Encryption & access',cp_t_nb:'Neighbours',cp_f_sdr:'SDR',cp_f_second:'2nd carrier (optional)',cp_f_la:'Location area (empty = as cell 0)',cp_net_as_primary:'as cell 0 ({net})',cp_unused:'unused',cp_net_hint:'MCC/MNC of the network; one network per cell (TS 100 392-2 table 18.17). Networks no cell uses are kept in the config but stay inactive (no Brew link) until a cell selects them.',cp_net_single:'This station runs one network. More networks are added in the Multi Network card on the Infrastructure page.',cp_la_hint:'Same location area on all cells: radios change cell without registering. Own location area per cell: radios register on every change and station and server always know the exact cell (TS 100 392-2 clause 18.3.4.7.1a).',cp_sec_primary:'Cell 0 uses the station\'s [security] settings. Subscriber keys and E2EE stay on the Security page.',cp_nb_hint:'The same neighbour list as on the Infrastructure page; it is saved on its own (Save neighbours). Reselection values stay on the Infrastructure page.',cp_nb_new:'Save the new cell first; then its neighbours can be edited here.',cp_nb_save:'Save neighbours',cp_apply:'Apply',cp_need_carrier:'A main carrier is needed.',cp_carrier_busy:'Carrier {c} is already used by another cell.',cp_freqs_hint:'The frequencies follow from the band plan; they are shown on the cell tile after the check.',cp_open:'Open the Cells page',cp_infra_cells_help:'Cells are added, moved and edited on the Cells page (carriers, network, location area, encryption, neighbours).',cp_cfg_moved:'Colour code, location area and second carrier of each cell are set on the Cells page. The band plan and the TX/RX frequencies of cell 0 stay here.',cp_sec_moved:'Encryption and access of each cell, cell 0 included, are set on the Cells page. This card edits the station\'s [security]: cell 0 and every cell without its own settings use it.',
     home_mc_dc:'MultiCell / DualCarrier',home_mc_cells:'{n} cells',rf_sdrs_cells:'{s} SDRs · {c} cells',rf_sdrs_title:'SDRs',rf_sdr_tab:'SDR #{n} (Cell {cells})',cp_on:'On',cp_off:'Off',cp_off_title:'Switched off',cp_off_sdr:'SDR (off)',cp_onoff_h:'Switch this SDR and its cells off or on. Applied at once without a restart: only this SDR closes or opens, the station and its other cells keep running.',cp_onoff_dirty:'Save or reload the page first: there are unsaved changes.',cp_off_confirm:'Switch off cell(s) {cells}? Calls on them end and their {n} radio(s) move to another cell or register again. Only this SDR closes; everything else keeps running. The settings are kept.',cp_on_confirm:'Switch cell(s) {cells} on again? Only this SDR opens; everything else keeps running.',cp_onoff_restart:'This cannot be applied live and needs a restart of the station: {why}. Restart now?',sdrs:'Cells',sdr_title:'SDRs and the cells on them',sdr_help:'Pick for every SDR how it runs: one cell, one cell on two carriers (multi-carrier, one cell identity) or several cells (multi-cell, each with its own colour code, location area and network). SDRs in different modes can be combined. The centre frequencies are computed from the carriers. Saving checks the whole config first and restarts the station.',sdr_save:'Save and apply',sdr_add_sdr:'Add SDR',sdr_remove_sdr:'Remove SDR',sdr_scan_found:'{n} SDR(s) found',sdr_mode_single:'One cell',sdr_mode_single_h:'one carrier',sdr_mode_mc:'Multi-carrier',sdr_mode_mc_h:'one cell on two carriers',sdr_mode_cells:'Multi-cell',sdr_mode_cells_h:'several cells, each its own identity',sdr_device:'Device',sdr_rate:'Sample rate (MHz)',sdr_ppm:'Frequency correction (ppm)',sdr_rx_ant:'RX antenna',sdr_tx_ant:'TX antenna',sdr_rx_gains:'RX gains (name=dB, …)',sdr_tx_gains:'TX gains (name=dB, …)',sdr_th_cell:'Cell',sdr_th_main:'Main carrier',sdr_th_second:'2nd carrier',sdr_th_move:'Move to',sdr_second_none:'none',sdr_la_inherit:'as cell 0',sdr_cell_primary:'Cell 0 (primary)',sdr_cell_new:'New cell',sdr_n:'SDR {n}',sdr_has_primary:'primary cell',sdr_confirm_drop:'Keep only one cell on this SDR? {n} cell(s) will be removed when you save.',sdr_max_cells:'At most {n} cells per station.',sdr_problem:'Not saved yet: {e}',sdr_centres:'{n} carriers · TX centre {tx} MHz · RX centre {rx} MHz',sdr_centre_single:'one carrier, the SDR tunes to it',sdr_fits:'fits',sdr_not_ok:'see the message above',sdr_confirm_save:'Save the SDRs and cells? What can change at run time applies at once (a cell with a new colour code, network or carrier is rebuilt, its radios register again); anything else restarts the station.',
     sys_lang:'Default language',sys_lang_browser:'Browser language (not set)',sys_lang_confirm:'Set {lang} as the station default language? The FlowStation service restarts (about 20 s off the air).',
@@ -8832,6 +8851,7 @@ const LANGS={
     tg_cat_system_ip:'System IP info',tg_cat_system_ip_hint:'After a start and when an address changes: host name, LAN, WAN and Wi-Fi',
   },
   ro:{
+    presence_notice_title:'Verificarea prezenței este pornită: te rugăm să o oprești!',presence_notice_body:'Această stație trimite fiecărui terminal care a tăcut {secs} s un D-LOCATION UPDATE COMMAND. Asta creează probleme cu multe terminale: unele pierd scurt semnalul sau se înregistrează din nou la fiecare verificare, iar cu autentificare o verificare poate porni o nouă autentificare. Îți recomandăm insistent să o oprești.',presence_notice_off:'Oprește acum (recomandat)',presence_notice_keep:'Las-o pornită',presence_notice_ack:'Știu ce fac: verificarea prezenței poate cauza erori. Dacă apar erori, o opresc mai întâi pe ea.',presence_notice_done_title:'Verificarea prezenței oprită',presence_notice_done:'Verificarea prezenței este acum oprită pe toate celulele (verificat pe stația care rulează).',presence_notice_still:'Verificarea prezenței este încă pornită: în funcțiune {run} s, salvată {cfg} s. Pune-o pe 0 în pagina Infrastructure.',presence_notice_gone:'Când este oprită, un terminal care pierde conexiunea fără să se deconecteze rămâne activ pe această stație până când următoarea verificare periodică a înregistrării îl deconectează (la fiecare {period}).',presence_notice_gone_never:'Când este oprită, un terminal care pierde conexiunea fără să se deconecteze rămâne activ pe această stație, deoarece și verificarea periodică a înregistrării este oprită (periodic_registration_secs = 0).',presence_period_h:'{n} h',presence_period_min:'{n} min',
     "ui_language":"Limbă",
     bts_ip:'IP BTS',offline:'DECONECTAT',online:'CONECTAT',
     brew_online:'ONLINE',brew_offline:'OFFLINE',
@@ -8966,6 +8986,7 @@ const LANGS={
     tg_cat_system_ip:'Info IP sistem',tg_cat_system_ip_hint:'După pornire și la schimbarea unei adrese: nume gazdă, LAN, WAN și Wi-Fi',
   },
   de:{
+    presence_notice_title:'Präsenz-Check ist an: bitte ausschalten!',presence_notice_body:'Diese Station schickt jedem Funkgerät, das {secs} s still war, ein D-LOCATION UPDATE COMMAND. Das macht mit vielen Funkgeräten Probleme: manche zeigen bei jedem Check kurz keinen Empfang oder melden sich neu an, und mit Authentisierung kann ein Check eine neue Authentisierung auslösen. Wir empfehlen dringend, ihn auszuschalten.',presence_notice_off:'Jetzt ausschalten (empfohlen)',presence_notice_keep:'Eingeschaltet lassen',presence_notice_ack:'Ich weiß, was ich tue: Der Präsenz-Check kann Fehler verursachen. Wenn Fehler auftreten, schalte ich ihn als Erstes aus.',presence_notice_done_title:'Präsenz-Check aus',presence_notice_done:'Der Präsenz-Check ist jetzt auf allen Zellen aus (an der laufenden Station geprüft).',presence_notice_still:'Der Präsenz-Check ist noch an: laufend {run} s, gespeichert {cfg} s. Stell ihn auf der Seite Infrastructure auf 0.',presence_notice_gone:'Ist er aus, bleibt ein Funkgerät, das die Verbindung verliert, ohne sich abzumelden, auf dieser Station aktiv, bis es die nächste periodische Registrierungsprüfung abmeldet (Intervall: {period}).',presence_notice_gone_never:'Ist er aus, bleibt ein Funkgerät, das die Verbindung verliert, ohne sich abzumelden, auf dieser Station aktiv, weil auch die periodische Registrierungsprüfung aus ist (periodic_registration_secs = 0).',presence_period_h:'{n} Std.',presence_period_min:'{n} Min.',
     cfg_hw_fs:'Sample Rate (MHz)',cfg_hw_fs_ph:'leer = {fs} (Geräte-Default)',cfg_hw_fs_invalid:'Sample Rate muss zwischen 0,2 und 61,44 MHz liegen, oder leer für den Geräte-Default.',
     cfg_help_sample_rate:'Sample Rate des SDR in MHz. Leer = Default des Treibers: Pluto+ 1 MHz, SXceiver/MuCell 0,6 MHz, LimeSDR/USRP 0,512 MHz. Bei Dual Carrier müssen beide Träger hineinpassen (25 kHz pro Trägerschritt). Zellen auf einem SDR brauchen denselben Wert; die Zellen-Seite setzt ihn für sie.',
     cells_sec_open:'offen',cells_sec_title:'Sicherheitsklasse und Verschlüsselungsalgorithmus dieser Zelle',
@@ -9138,6 +9159,7 @@ const LANGS={
     sys_bts:'BTS-Verbindung',
   },
   es:{
+    presence_notice_title:'La comprobación de presencia está activa: ¡apágala, por favor!',presence_notice_body:'Esta estación envía a cada radio que lleva {secs} s en silencio un D-LOCATION UPDATE COMMAND. Eso causa problemas con muchas radios: algunas muestran una pérdida breve de señal o se registran de nuevo en cada comprobación, y con autenticación una comprobación puede iniciar una nueva autenticación. Recomendamos encarecidamente apagarla.',presence_notice_off:'Apagar ahora (recomendado)',presence_notice_keep:'Dejarla activa',presence_notice_ack:'Sé lo que hago: la comprobación de presencia puede causar errores. Si aparecen errores, la apago lo primero.',presence_notice_done_title:'Comprobación de presencia apagada',presence_notice_done:'La comprobación de presencia está ahora apagada en todas las celdas (comprobado en la estación en marcha).',presence_notice_still:'La comprobación de presencia sigue activa: en marcha {run} s, guardada {cfg} s. Ponla a 0 en la página Infraestructura.',presence_notice_gone:'Si está apagada, una radio que pierde la conexión sin darse de baja sigue activa en esta estación hasta que la siguiente comprobación de registro periódico la da de baja (cada {period}).',presence_notice_gone_never:'Si está apagada, una radio que pierde la conexión sin darse de baja sigue activa en esta estación, porque la comprobación de registro periódico también está apagada (periodic_registration_secs = 0).',presence_period_h:'{n} h',presence_period_min:'{n} min',
     tg_cat_system_ip:'Info IP del sistema',tg_cat_system_ip_hint:'Tras arrancar y cuando cambia una dirección: nombre de host, LAN, WAN y Wi-Fi',
     cp_title:'Los SDR y sus celdas',cp_help:'Todas las celdas de esta estación en una página: qué SDR la lleva, sus portadoras, red, área de localización y cifrado. Pulsa una celda para editarla. Las redes se crean en la tarjeta Multi Network de la página Infraestructura. Al guardar se comprueba toda la configuración y la estación se reinicia.',cp_fs:'Frecuencia de muestreo',cp_hw_edit:'Ajustes del SDR',cp_hw_hide:'Ocultar ajustes del SDR',cp_new:'nueva',cp_primary:'principal',cp_sec:'Cifrado',cp_sec_c1:'En claro (clase 1)',cp_sec_c2:'Clase 2 · TEA{ksg} · SCK {n}',cp_sec_c3:'Clase 3 · TEA{ksg}',cp_sec_station:'[security] de la estación',cp_sec_own:'ajustes propios',cp_sec_inherit:'como la celda 0',cp_unsaved:'Cambiado, aún sin guardar.',cp_ck_title:'Comprobación',cp_ck_mixed:'Red {net}: {cells} usan clases de seguridad distintas. Las celdas de una red comparten la clase: ponlas en redes distintas o dales la misma clase.',cp_ck_sc3:'Red {net}: la clase 3 necesita su celda sola en la red ({cells}). Ponla en su propia red o elige la clase 1 o 2.',cp_ck_net:'Red {net}: {cells} usan todas la clase {c} (las claves pueden variar por celda).',cp_ck_alone:'Red {net}: {cells}, clase {c}.',cp_ck_la:'Red {net}: {cells} tienen áreas de localización distintas, así que los terminales se registran en cada cambio entre ellas (TS 100 392-2 cláusula 18.3.4.7.1a).',cp_ck_unused:'La red {net} no la usa ninguna celda: se guarda en la configuración, inactiva (sin enlace Brew).',cp_ck_fits:'Toda la configuración pasa la comprobación y todas las portadoras caben en su SDR.',cp_station_title:'Para toda la estación (no por celda)',cp_st_sec:'Claves de abonado, E2EE, límites de registro',cp_st_infra:'Redes, enlaces Brew, Multi Network, valores de reselección',cp_st_cfg:'Plan de banda, potencia TX, funciones Brew, temporizadores',cp_t_radio:'Radio',cp_t_net:'Red y área',cp_t_sec:'Cifrado y acceso',cp_t_nb:'Vecinas',cp_f_sdr:'SDR',cp_f_second:'2.ª portadora (opcional)',cp_f_la:'Área de localización (vacío = como la celda 0)',cp_net_as_primary:'como la celda 0 ({net})',cp_unused:'sin usar',cp_net_hint:'MCC/MNC de la red; una red por celda (TS 100 392-2 tabla 18.17). Las redes que ninguna celda usa se guardan en la configuración pero quedan inactivas (sin enlace Brew) hasta que una celda las elige.',cp_net_single:'Esta estación tiene una red. Más redes se añaden en la tarjeta Multi Network de la página Infraestructura.',cp_la_hint:'Misma área de localización en todas las celdas: los terminales cambian de celda sin registrarse. Área propia por celda: se registran en cada cambio y la estación y el servidor conocen siempre la celda exacta (TS 100 392-2 cláusula 18.3.4.7.1a).',cp_sec_primary:'La celda 0 usa los ajustes [security] de la estación. Claves de abonado y E2EE siguen en la página Seguridad.',cp_nb_hint:'La misma lista de vecinas que en la página Infraestructura; se guarda aparte (Guardar vecinas). Los valores de reselección siguen en la página Infraestructura.',cp_nb_new:'Guarda primero la celda nueva; después se pueden editar aquí sus vecinas.',cp_nb_save:'Guardar vecinas',cp_apply:'Aplicar',cp_need_carrier:'Hace falta una portadora principal.',cp_carrier_busy:'La portadora {c} ya la usa otra celda.',cp_freqs_hint:'Las frecuencias salen del plan de banda; tras la comprobación aparecen en la tarjeta de la celda.',cp_open:'Abrir la página Celdas',cp_infra_cells_help:'Las celdas se añaden, mueven y editan en la página Celdas (portadoras, red, área de localización, cifrado, vecinas).',cp_cfg_moved:'Código de color, área de localización y segunda portadora de cada celda se ajustan en la página Celdas. El plan de banda y las frecuencias TX/RX de la celda 0 siguen aquí.',cp_sec_moved:'El cifrado y el acceso de cada celda, también la celda 0, se ajustan en la página Celdas. Esta tarjeta edita el [security] de la estación: lo usan la celda 0 y toda celda sin ajustes propios.',
     home_mc_dc:'MultiCell / DualCarrier',home_mc_cells:'{n} celdas',rf_sdrs_cells:'{s} SDR · {c} celdas',rf_sdrs_title:'SDR',rf_sdr_tab:'SDR #{n} (Celda {cells})',cp_on:'Encendido',cp_off:'Apagado',cp_off_title:'Apagados',cp_off_sdr:'SDR (apagado)',cp_onoff_h:'Apaga o enciende este SDR con sus celdas. Se aplica al momento sin reiniciar: solo se cierra o abre este SDR, la estación y sus otras celdas siguen funcionando.',cp_onoff_dirty:'Guarda o recarga la página primero: hay cambios sin guardar.',cp_off_confirm:'¿Apagar la(s) celda(s) {cells}? Las llamadas en ellas terminan y sus {n} radio(s) pasan a otra celda o se registran de nuevo. Solo se cierra este SDR; todo lo demás sigue funcionando. Los ajustes se conservan.',cp_on_confirm:'¿Encender de nuevo la(s) celda(s) {cells}? Solo se abre este SDR; todo lo demás sigue funcionando.',cp_onoff_restart:'Esto no se puede aplicar en marcha y requiere reiniciar la estación: {why}. ¿Reiniciar ahora?',sdrs:'Celdas',sdr_title:'Los SDR y sus celdas',sdr_help:'Elige para cada SDR cómo funciona: una celda, una celda en dos portadoras (multiportadora, una sola identidad) o varias celdas (multicelda, cada una con su código de color, área de localización y red). Se pueden combinar SDR en modos distintos. Las frecuencias centrales se calculan a partir de las portadoras. Al guardar se comprueba toda la configuración y la estación se reinicia.',sdr_save:'Guardar y aplicar',sdr_add_sdr:'Añadir SDR',sdr_remove_sdr:'Quitar SDR',sdr_scan_found:'{n} SDR encontrados',sdr_mode_single:'Una celda',sdr_mode_single_h:'una portadora',sdr_mode_mc:'Multiportadora',sdr_mode_mc_h:'una celda en dos portadoras',sdr_mode_cells:'Multicelda',sdr_mode_cells_h:'varias celdas, cada una con su identidad',sdr_device:'Dispositivo',sdr_rate:'Frecuencia de muestreo (MHz)',sdr_ppm:'Corrección de frecuencia (ppm)',sdr_rx_ant:'Antena RX',sdr_tx_ant:'Antena TX',sdr_rx_gains:'Ganancias RX (nombre=dB, …)',sdr_tx_gains:'Ganancias TX (nombre=dB, …)',sdr_th_cell:'Celda',sdr_th_main:'Portadora principal',sdr_th_second:'2.ª portadora',sdr_th_move:'Mover a',sdr_second_none:'ninguna',sdr_la_inherit:'como la celda 0',sdr_cell_primary:'Celda 0 (principal)',sdr_cell_new:'Celda nueva',sdr_n:'SDR {n}',sdr_has_primary:'celda principal',sdr_confirm_drop:'¿Dejar solo una celda en este SDR? Al guardar se quitarán {n} celda(s).',sdr_max_cells:'Como máximo {n} celdas por estación.',sdr_problem:'Aún sin guardar: {e}',sdr_centres:'{n} portadoras · centro TX {tx} MHz · centro RX {rx} MHz',sdr_centre_single:'una portadora, el SDR se sintoniza en ella',sdr_fits:'cabe',sdr_not_ok:'ver el mensaje de arriba',sdr_confirm_save:'¿Guardar los SDR y las celdas? Lo que puede cambiar en marcha se aplica al momento (una celda con nuevo código de color, red o portadora se reconstruye y sus radios se registran de nuevo); lo demás reinicia la estación.',
@@ -9546,6 +9568,7 @@ const LANGS={
     sys_bts:'Conexión BTS',
   },
   hu:{
+    presence_notice_title:'A jelenlét-ellenőrzés be van kapcsolva: kérjük, kapcsold ki!',presence_notice_body:'Ez az állomás minden rádiónak, amely {secs} másodpercig csendes volt, D-LOCATION UPDATE COMMAND üzenetet küld. Ez sok rádiónál gondot okoz: egyesek minden ellenőrzéskor rövid időre elveszítik a jelet vagy újra bejelentkeznek, hitelesítéssel pedig egy ellenőrzés új hitelesítést indíthat. Nyomatékosan javasoljuk a kikapcsolását.',presence_notice_off:'Kikapcsolás most (ajánlott)',presence_notice_keep:'Bekapcsolva hagyom',presence_notice_ack:'Tudom, mit csinálok: a jelenlét-ellenőrzés hibákat okozhat. Ha hibák jelentkeznek, először ezt kapcsolom ki.',presence_notice_done_title:'Jelenlét-ellenőrzés kikapcsolva',presence_notice_done:'A jelenlét-ellenőrzés most minden cellán ki van kapcsolva (a futó állomáson ellenőrizve).',presence_notice_still:'A jelenlét-ellenőrzés még be van kapcsolva: futó {run} s, mentett {cfg} s. Állítsd 0-ra az Infrastructure oldalon.',presence_notice_gone:'Kikapcsolt állapotban az a rádió, amely kijelentkezés nélkül elveszíti a kapcsolatot, aktív marad ezen az állomáson, amíg a következő időszakos regisztráció-ellenőrzés ki nem jelentkezteti (gyakoriság: {period}).',presence_notice_gone_never:'Kikapcsolt állapotban az a rádió, amely kijelentkezés nélkül elveszíti a kapcsolatot, aktív marad ezen az állomáson, mert az időszakos regisztráció-ellenőrzés is ki van kapcsolva (periodic_registration_secs = 0).',presence_period_h:'{n} óra',presence_period_min:'{n} perc',
     "ui_language":"Nyelv",
     bts_ip:'BTS IP',offline:'OFFLINE',online:'ONLINE',
     brew_online:'ONLINE',brew_offline:'OFFLINE',
@@ -9631,6 +9654,7 @@ const LANGS={
     network:'Hálózat',network_links:'Kapcsolatok',network_ethernet:'Ethernet',network_wifi_sec:'WiFi',network_primary_hint:'Az alapértelmezett útvonal címét használja az U-STATUS és a kimenő forgalom. A vezérlőpult bármely listázott IP-n elérhető.',network_default_route:'ALAPÉRTELMEZETT ÚTVONAL',network_iface:'Interfész',network_kind:'Típus',network_state:'Állapot',network_no_links:'Nincs hálózati interfész.',network_kind_ethernet:'Ethernet',network_kind_wifi:'WiFi',network_kind_other:'Egyéb',network_conn_wired:'Vezetékes kapcsolat',network_nm_connected:'Csatlakoztatva',network_nm_disconnected:'Szétkapcsolva',network_nm_unavailable:'Nem elérhető',network_nm_connecting:'Csatlakozás',network_nm_disconnecting:'Szétkapcsolás',network_nm_unmanaged:'Nem kezelt',network_nm_deactivating:'Kikapcsolás',eth_warn_lose_access:'Ha Etherneten csatlakozik, a kábeles profil bontása megszakíthatja a munkamenetet. Tartson WiFi-t vagy más útvonalat készenlétben.',eth_no_saved:'Nincs mentett Ethernet-profil.',eth_connected:'KAPCSOLÓDVA',wifi_status:'Jelenlegi kapcsolat',wifi_saved:'Mentett hálózatok',wifi_visible:'Elérhető hálózatok',wifi_loading:'Betöltés…',wifi_scanning:'Keresés…',wifi_no_device:'Nem észlelhető WiFi eszköz.',wifi_radio_disabled:'WiFi rádió letiltva.',wifi_not_connected:'Nincs kapcsolat hálózathoz.',wifi_no_saved:'Nincs mentett hálózat.',wifi_no_networks:'Nincs hálózat hatótávolságon belül.',wifi_ssid:'Hálózat',wifi_signal:'Jelerősség',wifi_ip:'IP-cím',wifi_actions:'Műveletek',wifi_disconnect:'Bontás',wifi_connect:'Csatlakozás',wifi_connect_to:'Csatlakozás:',wifi_connecting:'Csatlakozás…',wifi_connected:'KAPCSOLÓDVA',wifi_connected_ok:'Csatlakoztatva.',wifi_saved_tag:'MENTETT',wifi_open:'NYITOTT',wifi_forget:'Elfelejtés',wifi_confirm_forget:'Hálózat elfelejtése',wifi_password:'Jelszó',wifi_hidden:'Rejtett hálózat (SSID nem sugárzott)',wifi_add_hidden:'Rejtett hálózat',wifi_scan:'Keresés',wifi_refresh:'Frissítés',wifi_radio_off:'WiFi letiltása',wifi_radio_on:'WiFi engedélyezése',wifi_warn_lose_access:'Ha WiFi-n keresztül csatlakozol a vezérlőpulthoz, a hálózat módosítása lecsatlakoztathat. Biztosíts alternatív hozzáférést.',wifi_err_no_ssid:'SSID szükséges',cancel:'Mégse',sys_sensors:'Gazdagép szenzorok',sys_sensors_empty:'Nem észlelhetők szenzorok.',
   },
   zh:{
+    presence_notice_title:'存在检查已开启：请将其关闭！',presence_notice_body:'本站会向每台静默 {secs} 秒的电台发送 D-LOCATION UPDATE COMMAND。这会给许多电台带来问题：有些电台在每次检查时会短暂失去信号或重新注册，启用鉴权时一次检查还可能触发新的鉴权。强烈建议将其关闭。',presence_notice_off:'立即关闭（推荐）',presence_notice_keep:'保持开启',presence_notice_ack:'我清楚自己在做什么：存在检查可能导致故障。如果出现故障，我会首先将其关闭。',presence_notice_done_title:'存在检查已关闭',presence_notice_done:'所有小区的存在检查现已关闭（已在运行中的基站上确认）。',presence_notice_still:'存在检查仍在运行：运行值 {run} 秒，保存值 {cfg} 秒。请在 Infrastructure 页面将其设为 0。',presence_notice_gone:'关闭后，未注销就失去连接的电台会在本站保持活动状态，直到下一次周期性注册检查将其注销（每 {period}）。',presence_notice_gone_never:'关闭后，未注销就失去连接的电台会一直在本站保持活动状态，因为周期性注册检查也已关闭（periodic_registration_secs = 0）。',presence_period_h:'{n} 小时',presence_period_min:'{n} 分钟',
     "ui_language":"语言",
     bts_ip:'BTS IP',offline:'离线',online:'在线',
     brew_online:'在线',brew_offline:'离线',
@@ -9725,6 +9749,7 @@ const LANGS={
   },
 // Portuguese (Portugal) and French translations by Gustavo Encarnação — CS7ATL.
   pt:{
+    "presence_notice_title": "A verificação de presença está ligada: desligue-a, por favor!", "presence_notice_body": "Esta estação envia a cada rádio que esteve em silêncio {secs} s um D-LOCATION UPDATE COMMAND. Isso causa problemas com muitos rádios: alguns perdem o sinal por instantes ou registam-se de novo em cada verificação e, com autenticação, uma verificação pode iniciar uma nova autenticação. Recomendamos vivamente que a desligue.", "presence_notice_off": "Desligar agora (recomendado)", "presence_notice_keep": "Manter ligada", "presence_notice_ack": "Sei o que estou a fazer: a verificação de presença pode causar erros. Se surgirem erros, desligo-a primeiro.", "presence_notice_done_title": "Verificação de presença desligada", "presence_notice_done": "A verificação de presença está agora desligada em todas as células (verificado na estação em funcionamento).", "presence_notice_still": "A verificação de presença continua ligada: em funcionamento {run} s, guardada {cfg} s. Coloque-a a 0 na página Infrastructure.", "presence_notice_gone": "Com ela desligada, um rádio que perde a ligação sem se desregistar continua ativo nesta estação até a próxima verificação de registo periódico o desregistar (a cada {period}).", "presence_notice_gone_never": "Com ela desligada, um rádio que perde a ligação sem se desregistar continua ativo nesta estação, porque a verificação de registo periódico também está desligada (periodic_registration_secs = 0).", "presence_period_h": "{n} h", "presence_period_min": "{n} min",
     "ui_language":"Idioma",
     "sys_power_reporting": "{n} sensor(es) a enviar dados",
     "sys_power_total": "Total: {value} W",
@@ -11009,6 +11034,7 @@ const LANGS={
     "confirm_clear_log": "Limpar o registo?"
 },
   fr:{
+    "presence_notice_title": "La vérification de présence est activée : désactivez-la, s'il vous plaît !", "presence_notice_body": "Cette station envoie à chaque radio restée silencieuse pendant {secs} s un D-LOCATION UPDATE COMMAND. Cela pose problème avec de nombreuses radios : certaines perdent brièvement le signal ou se réenregistrent à chaque vérification, et avec l'authentification une vérification peut lancer une nouvelle authentification. Nous recommandons vivement de la désactiver.", "presence_notice_off": "Désactiver maintenant (recommandé)", "presence_notice_keep": "La laisser activée", "presence_notice_ack": "Je sais ce que je fais : la vérification de présence peut provoquer des erreurs. Si des erreurs apparaissent, je la désactive en premier.", "presence_notice_done_title": "Vérification de présence désactivée", "presence_notice_done": "La vérification de présence est maintenant désactivée sur toutes les cellules (vérifié sur la station en marche).", "presence_notice_still": "La vérification de présence est toujours active : en marche {run} s, enregistrée {cfg} s. Mettez-la à 0 sur la page Infrastructure.", "presence_notice_gone": "Lorsqu'elle est désactivée, une radio qui perd la connexion sans se désinscrire reste active sur cette station jusqu'à ce que la prochaine vérification d'enregistrement périodique la désinscrive (intervalle : {period}).", "presence_notice_gone_never": "Lorsqu'elle est désactivée, une radio qui perd la connexion sans se désinscrire reste active sur cette station, car la vérification d'enregistrement périodique est aussi désactivée (periodic_registration_secs = 0).", "presence_period_h": "{n} h", "presence_period_min": "{n} min",
     "ui_language":"Langue",
     "sys_power_reporting": "{n} capteur(s) transmettent des données",
     "sys_power_total": "Total : {value} W",
@@ -23168,7 +23194,75 @@ async function boot(){
   try{installCfgHelp();}catch{}
   // Defer GitHub OTA check — multi-request, used to stall a dashboard thread on every reload.
   setTimeout(()=>{ checkUpdate(); }, 12000);
-  maybeShowSetupWizard();
+  maybeShowSetupWizard().then(presenceLoginCheck);
+}
+
+// ── Presence check notice after login (Sebastian 2026-12-11) ───────────────
+// The presence check (D-LOCATION UPDATE COMMAND after silence) causes trouble with many radios.
+// A station that runs it, on any cell, live or saved (GET /api/presence-check), says so after
+// every login until the operator answers: "Switch off now" (setup.json presence_notice = off,
+// result read back from the station) or, after confirming the risk, "Keep it on" (keep_on).
+async function presenceStatus(){
+  const r=await fetch('/api/presence-check',{credentials:'same-origin',cache:'no-store'});
+  if(!r.ok)throw new Error(await r.text()||('HTTP '+r.status));
+  return r.json();
+}
+async function presenceLoginCheck(){
+  const wiz=document.getElementById('setup-wizard');
+  if(wiz&&wiz.classList.contains('open'))return;
+  let d;
+  try{d=await presenceStatus();}catch(e){return;}
+  // Only while it runs and nobody answered yet (setup.json presence_notice: off / keep_on).
+  if(!d||!d.active||d.answer)return;
+  // What switching it off means: a radio that is gone without signing off stays until the
+  // periodic registration check (periodic_registration_secs, T351) signs it off.
+  const per=d.periodic_secs;
+  const gone=per==null?'':per>0?t('presence_notice_gone').replace('{period}',presencePeriod(per)):t('presence_notice_gone_never');
+  setText('presence-modal-body',t('presence_notice_body').replace('{secs}',String(d.secs))+(gone?'\n\n'+gone:''));
+  setText('presence-modal-msg','');
+  document.getElementById('presence-modal-ack').checked=false;
+  presenceButtons(true);
+  document.getElementById('presence-modal').classList.add('open');
+}
+// Periodic registration interval as hours when it is whole hours, else minutes.
+function presencePeriod(secs){
+  return secs%3600===0?t('presence_period_h').replace('{n}',String(secs/3600)):t('presence_period_min').replace('{n}',String(Math.round(secs/60)));
+}
+// "Keep it on" only once the operator confirmed knowing the risk (and to switch it off first).
+function presenceButtons(on){
+  const ack=document.getElementById('presence-modal-ack');
+  document.getElementById('presence-modal-off').disabled=!on;
+  document.getElementById('presence-modal-keep').disabled=!on||!ack.checked;
+  ack.disabled=!on;
+}
+function presenceAckChanged(){presenceButtons(true);}
+async function presenceAnswer(answer){
+  const modal=document.getElementById('presence-modal');
+  if(answer==='keep_on'&&!document.getElementById('presence-modal-ack').checked)return;
+  presenceButtons(false);
+  if(answer==='off'){modal.classList.remove('open');await presenceSwitchOff();return;}
+  try{
+    const r=await fetch('/api/presence-check/answer',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({answer})});
+    if(!r.ok)throw new Error(await r.text()||('HTTP '+r.status));
+    modal.classList.remove('open');
+  }catch(e){
+    setText('presence-modal-msg',String(e));
+    presenceButtons(true);
+  }
+}
+async function presenceSwitchOff(){
+  try{
+    const r=await fetch('/api/presence-check/off',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:'{}'});
+    const txt=await r.text();
+    if(!r.ok){await dashAlert(t('presence_notice_title'),txt||('HTTP '+r.status));return;}
+    // A station that restarts to apply it may not answer at once: wait for it.
+    let d;
+    try{d=await presenceStatus();}catch(e){beginServiceRestartWait();return;}
+    if(!d.active){await dashAlert(t('presence_notice_done_title'),t('presence_notice_done'));return;}
+    // Saved as off but the station still runs it: it restarts to apply the saved config.
+    if(d.configured_secs===0){beginServiceRestartWait();return;}
+    await dashAlert(t('presence_notice_title'),t('presence_notice_still').replace('{run}',String(d.running_secs)).replace('{cfg}',String(d.configured_secs)));
+  }catch(e){await dashAlert(t('presence_notice_title'),String(e));}
 }
 
 // ── Setup wizard / Setup tab ────────────────────────────────────────────────
@@ -23962,5 +24056,31 @@ mod tests {
         let f = &f[..f.find("\n}\n").unwrap()];
         assert!(f.contains("'/api/setup/language'") && f.contains("'/api/service/restart'"), "stores, then restarts");
         assert_eq!(H.matches("sys_lang_confirm:").count(), 3, "en, de, es");
+    }
+
+    /// Sebastian 2026-12-11: after login, a station that runs the presence check says so and
+    /// offers to switch it off; only when the station reports it on, and read back afterwards.
+    #[test]
+    fn presence_check_notice_after_login() {
+        assert!(H.contains("maybeShowSetupWizard().then(presenceLoginCheck);"), "after the setup wizard");
+        let f = &H[H.find("async function presenceLoginCheck").unwrap()..];
+        let f = &f[..f.find("\n}\n").unwrap()];
+        assert!(f.contains("if(!d||!d.active||d.answer)return;"), "nothing shown while it is off or once answered");
+        assert!(f.contains("wiz.classList.contains('open')"), "not on top of the setup wizard");
+        let f = &H[H.find("async function presenceAnswer").unwrap()..];
+        let f = &f[..f.find("\n}\n").unwrap()];
+        assert!(f.contains("'/api/presence-check/answer'") && f.contains("JSON.stringify({answer})"), "keep on is stored");
+        assert!(f.contains("if(answer==='keep_on'&&!document.getElementById('presence-modal-ack').checked)return;"), "keep on only after the acknowledgement");
+        assert!(H.contains("document.getElementById('presence-modal-keep').disabled=!on||!ack.checked;"));
+        assert!(H.contains(r#"data-i18n="presence_notice_keep" disabled>"#), "disabled until ticked");
+        assert!(H.contains(r#"onclick="presenceAnswer('keep_on')""#) && H.contains(r#"onclick="presenceAnswer('off')""#));
+        let f = &H[H.find("async function presenceSwitchOff").unwrap()..];
+        let f = &f[..f.find("\n}\n").unwrap()];
+        assert!(f.contains("'/api/presence-check/off'") && f.contains("await presenceStatus()"), "switches off, then reads it back");
+        // Sebastian 2026-12-11: in every language of the dashboard.
+        for key in ["presence_notice_title", "presence_notice_body", "presence_notice_off", "presence_notice_keep", "presence_notice_ack", "presence_notice_done_title", "presence_notice_done", "presence_notice_still"] {
+            let n = H.matches(&format!("{key}:'")).count() + H.matches(&format!("\"{key}\": \"")).count();
+            assert_eq!(n, 8, "{key} in en, es, de, hu, ro, zh, pt, fr");
+        }
     }
 }
