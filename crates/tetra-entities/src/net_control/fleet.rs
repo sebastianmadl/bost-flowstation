@@ -569,7 +569,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn pluto_reboot_checks() {
         let base = "config_version = \"0.6\"\nstack_mode = \"Bs\"\n[phy_io]\nbackend = \"None\"\n[phy_io.soapysdr]\ndevice = \"driver=plutosdr,uri=ip:192.168.0.29\"\ntx_freq = 438025000.0\nrx_freq = 428025000.0\n[net_info]\nmcc = 901\nmnc = 9999\n[cell_info]\nmain_carrier = 1521\nfreq_band = 4\nfreq_offset = 0\nduplex_spacing = 4\nreverse_operation = false\nlocation_area = 1\ncolour_code = 1\n";
         let cfg = tetra_config::bluestation::parsing::from_toml_str(base).unwrap();

@@ -4,6 +4,13 @@ Notas para operadores. El dashboard OTA muestra las secciones posteriores a tu v
 
 English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 
+## v0.7.10 — Página Sistema: nombre de CPU, reloj y valores de la Raspberry Pi 4
+
+- **Nombre de CPU en ARM64 y en la Raspberry Pi.** Raspberry Pi OS de 64 bits y otros sistemas ARM64 no tienen la línea `model name` en `/proc/cpuinfo`, así que la página Sistema decía "unknown". El PR #120 de upstream (F4VSE) pregunta a `lscpu` por el nombre del núcleo. La página nombra ahora la placa, el núcleo y el reloj máximo, por ejemplo "Raspberry Pi 4 Model B Rev 1.4 · Cortex-A72 · 1.8 GHz"; `lscpu` sigue nombrando un núcleo que la estación no conoce.
+- **Reloj de CPU y alimentación.** Filas nuevas en la página Sistema: el reloj actual y el máximo y, en una Raspberry Pi, lo que el firmware informa de la alimentación (`vcgencmd get_throttled`): subtensión, reloj limitado, limitada o límite de temperatura, ahora (rojo) o desde el arranque (naranja); si no, OK.
+- **Más valores de una Raspberry Pi 4.** La Pi 4 solo tiene un sensor de temperatura y no tiene chip de alimentación como la Pi 5. Su firmware informa aun así de la tensión del núcleo y de tres tensiones de la SDRAM (`vcgencmd measure_volts`); ahora aparecen en Sensores del sistema.
+- Las filas nuevas están en todos los idiomas del dashboard. Visto en una Raspberry Pi 4; el caso de `lscpu` está comprobado con tests.
+
 ## v0.7.9 — Autenticación: los terminales SC3 siguen localizables, SC1 con K corregido
 
 - **SC3: un terminal ya no se queda sordo tras perder un acuse.** Cada autenticación da al terminal una clave nueva (DCK). Cuando el acuse del terminal a la aceptación del registro se perdía en el aire, la estación seguía con la clave antigua mientras el terminal ya usaba la nueva; a partir de ahí ninguno entendía al otro (cambio de grupo y PTT no hacían nada) hasta apagar y encender el terminal. La estación toma ahora la clave nueva tras la última repetición de la aceptación, como indica EN 300 392-7, cláusula 4.5.5.1.

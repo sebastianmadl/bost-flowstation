@@ -2,6 +2,13 @@
 
 Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), which the dashboard OTA reads and shows the sections after your current version from. Both files carry the same entries.
 
+## v0.7.10 — System page: CPU name, clock and Raspberry Pi 4 values
+
+- **CPU name on ARM64 and the Raspberry Pi.** A 64-bit Raspberry Pi OS and other ARM64 systems have no `model name` line in `/proc/cpuinfo`, so the System page said "unknown". Upstream PR #120 (F4VSE) asks `lscpu` for the core name. The page now names the board, the core and the highest clock, for example "Raspberry Pi 4 Model B Rev 1.4 · Cortex-A72 · 1.8 GHz"; `lscpu` still names a core the station does not know itself.
+- **CPU clock and power supply.** New rows on the System page: the clock now and the highest clock, and on a Raspberry Pi what the firmware reports about the supply (`vcgencmd get_throttled`): under-voltage, clock capped, throttled or temperature limit, now (red) or since start (orange), else OK.
+- **More values from a Raspberry Pi 4.** The Pi 4 has only one temperature sensor and no power chip like the Pi 5. Its firmware still reports the core voltage and three SDRAM voltages (`vcgencmd measure_volts`); they now appear under Host hardware sensors.
+- The new rows are in all dashboard languages. Seen on a Raspberry Pi 4; the `lscpu` case is checked with tests.
+
 ## v0.7.9 — Authentication: SC3 radios stay reachable, SC1 with K fixed
 
 - **SC3: a radio no longer goes deaf after one lost acknowledgement.** Each authentication gives the radio a new key (DCK). When the radio's acknowledgement of the registration accept got lost on air, the station kept the old key while the radio already used the new one; from then on neither understood the other (talkgroup change and PTT did nothing) until the radio was switched off and on. The station now takes the new key after the last repeat of the accept, as EN 300 392-7 clause 4.5.5.1 says.
