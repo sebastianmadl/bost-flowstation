@@ -4,6 +4,10 @@ Notas para operadores. El dashboard OTA muestra las secciones posteriores a tu v
 
 English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 
+## v0.8.0 — Número de versión de la publicación oficial
+
+- **El mismo número que la publicación oficial.** El proyecto original publicó los cambios de v0.7.2 a v0.7.11 como v0.8.0, y este fork adopta ese número. No cambia nada en una estación que ya tiene v0.7.11. «Reiniciar Pluto SDR» (v0.7.6) sigue siendo una función de este fork. Las notas de la publicación oficial están en `Docs/release-v0.8.0.md`.
+
 ## v0.7.11 — Aviso de la comprobación de presencia: qué significa apagarla
 
 - **Aviso de la comprobación de presencia: qué significa apagarla.** El aviso dice ahora también que, con la comprobación apagada, una radio que pierde la conexión sin darse de baja sigue activa en la estación hasta que la siguiente comprobación de registro periódico la da de baja. El intervalo sale de la configuración (`periodic_registration_secs`, el más largo de las celdas) y se muestra en horas o minutos; si el registro periódico también está apagado, el aviso dice que esa radio se queda. En todos los idiomas del dashboard.

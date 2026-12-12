@@ -2,6 +2,10 @@
 
 Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), which the dashboard OTA reads and shows the sections after your current version from. Both files carry the same entries.
 
+## v0.8.0 — Version number of the upstream release
+
+- **Same number as the upstream release.** Upstream released the changes of v0.7.2 to v0.7.11 as v0.8.0, and this fork takes that number. Nothing changes on a station that already runs v0.7.11. "Restart Pluto SDR" (v0.7.6) stays a feature of this fork. The upstream release notes are in `Docs/release-v0.8.0.md`.
+
 ## v0.7.11 — Presence check warning: what switching it off means
 
 - **Presence check warning: what switching it off means.** The warning now also says that, with the check off, a radio that loses the connection without signing off stays active on the station until the next periodic registration check signs it off. The interval comes from the config (`periodic_registration_secs`, the longest of the cells) and is shown in hours or minutes; if periodic registration is off too, the warning says that such a radio stays. In all dashboard languages.
