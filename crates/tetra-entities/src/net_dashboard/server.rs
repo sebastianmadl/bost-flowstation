@@ -7691,44 +7691,12 @@ fn serve_system_info(mut stream: PrefixedConn, config_path: &str, probe_sdr: boo
         .map(|p| p.to_string_lossy().to_string())
         .unwrap_or_else(|| ".".to_string());
 
-    // Native ARM64 may omit "model name" from /proc/cpuinfo.
-    // lscpu can decode the ARM implementer and part IDs into a core name.
-    static CPU_MODEL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-
-    let cpu_model = CPU_MODEL.get_or_init(|| {
-        let cpuinfo = std::fs::read_to_string("/proc/cpuinfo").unwrap_or_default();
-
-        let field = |key: &str| {
-            cpuinfo
-                .lines()
-                .filter_map(|line| line.split_once(':'))
-                .filter(|(name, _)| name.trim().eq_ignore_ascii_case(key))
-                .map(|(_, value)| value.trim())
-                .find(|value| !value.is_empty())
-                .map(str::to_owned)
-        };
-
-        field("model name")
-            .or_else(|| {
-                let output = std::process::Command::new("lscpu")
-                    .env("LC_ALL", "C")
-                    .output()
-                    .ok()?;
-                if !output.status.success() {
-                    return None;
-                }
-
-                String::from_utf8_lossy(&output.stdout)
-                    .lines()
-                    .filter_map(|line| line.split_once(':'))
-                    .filter(|(name, _)| name.trim() == "Model name")
-                    .map(|(_, value)| value.trim())
-                    .find(|value| !value.is_empty())
-                    .map(str::to_owned)
-            })
-            .or_else(|| field("hardware"))
-            .unwrap_or_else(|| "unknown".to_owned())
-    });
+    // CPU model: "model name" on a PC, board, core and clock on a Raspberry Pi (a 64-bit OS has
+    // no name line), lscpu for an Arm core the table does not know (as in PR #120).
+    let (cpu_khz, cpu_max_khz) = crate::sys_telemetry::cpu_clock_khz();
+    let cpu_model = crate::sys_telemetry::cpu_model(&std::fs::read_to_string("/proc/cpuinfo").unwrap_or_default(), cpu_max_khz, crate::sys_telemetry::lscpu_model_name);
+    // Raspberry Pi firmware: under-voltage / throttling flags (null elsewhere).
+    let throttled = crate::sys_telemetry::throttled();
 
     // CPU core count
     let cpu_cores = std::fs::read_to_string("/proc/cpuinfo")
@@ -7871,6 +7839,9 @@ fn serve_system_info(mut stream: PrefixedConn, config_path: &str, probe_sdr: boo
         "product_repo": tetra_core::PRODUCT_REPO_URL,
         "cpu_model": cpu_model,
         "cpu_cores": cpu_cores,
+        "cpu_mhz": cpu_khz.map(|k| k / 1000),
+        "cpu_max_mhz": cpu_max_khz.map(|k| k / 1000),
+        "throttled": throttled,
         "cpu_pct": cpu_pct,
         "ram_total_mb": ram_total_mb,
         "ram_used_mb": ram_used_mb,
