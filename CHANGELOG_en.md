@@ -2,6 +2,10 @@
 
 Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), which the dashboard OTA reads and shows the sections after your current version from. Both files carry the same entries.
 
+## v0.8.3 — A handover while transmitting is no longer a station warning
+
+- **A handover while transmitting is no longer a station warning.** When a radio that is talking moves to another station (for example an announced type 3 cell change), the station it leaves ends its over as before, but logs it as information ("talker left the cell (handover)") instead of the warning "UL inactivity timeout", and it no longer reaches Telegram as a station warning. An over that breaks off without a handover is still a warning.
+
 ## v0.8.2 — Stun and unstun a radio from the Brew server (from upstream)
 
 - **Stun and unstun a radio from the Brew server.** With a server offering `ms-disable`, the station sends D-DISABLE (temporary only) or D-ENABLE (TS 100 392-7 clause 5.4), tells the server what the radio answered (U-DISABLE STATUS) and serves no calls, SDS or status from a disabled radio (location reports still pass). The command is not authenticated. Not yet tested on air.

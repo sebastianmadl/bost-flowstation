@@ -4,6 +4,10 @@ Notas para operadores. El dashboard OTA muestra las secciones posteriores a tu v
 
 English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 
+## v0.8.3 — Un traspaso durante la transmisión ya no es un aviso de la estación
+
+- **Un traspaso durante la transmisión ya no es un aviso de la estación.** Cuando un terminal que está hablando pasa a otra estación (por ejemplo, un cambio de celda anunciado de tipo 3), la estación que deja termina su turno como antes, pero el log lo indica como información ("talker left the cell (handover)"), no como aviso "UL inactivity timeout", y ya no llega a Telegram como aviso de la estación. Una transmisión que se corta sin traspaso sigue siendo un aviso.
+
 ## v0.8.2 — Desactivar y reactivar un terminal desde el servidor Brew (de upstream)
 
 - **Desactivar y reactivar un terminal desde el servidor Brew (stun / unstun).** Con un servidor que ofrece `ms-disable`, la estación envía D-DISABLE (solo temporal) o D-ENABLE (TS 100 392-7, cláusula 5.4), informa al servidor de la respuesta del terminal (U-DISABLE STATUS) y no atiende las llamadas, SDS ni estados de un terminal desactivado (los informes de posición siguen pasando). Sin autenticación del comando. Aún no probado en el aire.

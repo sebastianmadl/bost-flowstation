@@ -2442,6 +2442,51 @@ fn test_group_setup_notifies_umac_floor_grant() {
     );
 }
 
+/// A talker that left for another station (the Brew server reported it there) loses the floor
+/// here as after a UL inactivity timeout: hangtime and floor released. Field
+/// 2026-12-12 (OE4SXM): an announced type 3 change while transmitting ended the over through
+/// the UL inactivity path and was logged and sent to Telegram as a station warning.
+#[test]
+fn test_talker_left_cell_ends_local_group_over() {
+    debug::setup_logging_verbose();
+
+    let dltime = TdmaTime { h: 0, m: 1, f: 1, t: 1 };
+    let mut test = ComponentTest::new(StackMode::Bs, Some(dltime));
+    test.populate_entities(
+        vec![TetraEntity::Cmce],
+        vec![TetraEntity::Mle, TetraEntity::Umac, TetraEntity::Brew],
+    );
+
+    register_subscriber(&mut test, TEST_ISSI, TEST_GSSI);
+    register_subscriber(&mut test, TEST_ISSI + 1, TEST_GSSI);
+
+    test.submit_message(build_u_setup_msg(TEST_ISSI, TEST_GSSI));
+    test.run_stack(Some(1));
+    let msgs = test.dump_sinks();
+    let (call_id, carrier_num, ts) = msgs
+        .iter()
+        .find_map(|m| match &m.msg {
+            SapMsgInner::CmceCallControl(CallControl::FloorGranted { call_id, carrier_num, ts, .. }) => Some((*call_id, *carrier_num, *ts)),
+            _ => None,
+        })
+        .expect("the local talker gets the floor");
+
+    test.submit_message(SapMsg {
+        sap: Sap::Control,
+        src: TetraEntity::Brew,
+        dest: TetraEntity::Cmce,
+        msg: SapMsgInner::CmceCallControl(CallControl::TalkerLeftCell { carrier_num, ts }),
+    });
+    test.run_stack(Some(1));
+    let msgs = test.dump_sinks();
+
+    assert!(
+        msgs.iter().any(|m| m.dest == TetraEntity::Umac
+            && matches!(&m.msg, SapMsgInner::CmceCallControl(CallControl::FloorReleased { call_id: c, .. }) if *c == call_id)),
+        "the floor of call {call_id} is released to UMAC (hangtime)"
+    );
+}
+
 #[test]
 fn test_group_call_emits_started_and_ended_telemetry() {
     use tetra_entities::cmce::cmce_bs::CmceBs;
