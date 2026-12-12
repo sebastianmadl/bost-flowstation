@@ -2,6 +2,10 @@
 
 Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), which the dashboard OTA reads and shows the sections after your current version from. Both files carry the same entries.
 
+## v0.7.11 — Presence check warning: what switching it off means
+
+- **Presence check warning: what switching it off means.** The warning now also says that, with the check off, a radio that loses the connection without signing off stays active on the station until the next periodic registration check signs it off. The interval comes from the config (`periodic_registration_secs`, the longest of the cells) and is shown in hours or minutes; if periodic registration is off too, the warning says that such a radio stays. In all dashboard languages.
+
 ## v0.7.10 — System page: CPU name, clock and Raspberry Pi 4 values
 
 - **CPU name on ARM64 and the Raspberry Pi.** A 64-bit Raspberry Pi OS and other ARM64 systems have no `model name` line in `/proc/cpuinfo`, so the System page said "unknown". Upstream PR #120 (F4VSE) asks `lscpu` for the core name. The page now names the board, the core and the highest clock, for example "Raspberry Pi 4 Model B Rev 1.4 · Cortex-A72 · 1.8 GHz"; `lscpu` still names a core the station does not know itself.

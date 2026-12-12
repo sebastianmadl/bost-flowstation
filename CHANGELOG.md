@@ -4,6 +4,10 @@ Notas para operadores. El dashboard OTA muestra las secciones posteriores a tu v
 
 English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 
+## v0.7.11 — Aviso de la comprobación de presencia: qué significa apagarla
+
+- **Aviso de la comprobación de presencia: qué significa apagarla.** El aviso dice ahora también que, con la comprobación apagada, una radio que pierde la conexión sin darse de baja sigue activa en la estación hasta que la siguiente comprobación de registro periódico la da de baja. El intervalo sale de la configuración (`periodic_registration_secs`, el más largo de las celdas) y se muestra en horas o minutos; si el registro periódico también está apagado, el aviso dice que esa radio se queda. En todos los idiomas del dashboard.
+
 ## v0.7.10 — Página Sistema: nombre de CPU, reloj y valores de la Raspberry Pi 4
 
 - **Nombre de CPU en ARM64 y en la Raspberry Pi.** Raspberry Pi OS de 64 bits y otros sistemas ARM64 no tienen la línea `model name` en `/proc/cpuinfo`, así que la página Sistema decía "unknown". El PR #120 de upstream (F4VSE) pregunta a `lscpu` por el nombre del núcleo. La página nombra ahora la placa, el núcleo y el reloj máximo, por ejemplo "Raspberry Pi 4 Model B Rev 1.4 · Cortex-A72 · 1.8 GHz"; `lscpu` sigue nombrando un núcleo que la estación no conoce.

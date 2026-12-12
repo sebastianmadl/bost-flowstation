@@ -816,11 +816,26 @@ pub fn presence_check_status(config_path: &str, shared: Option<&SharedConfig>) -
     let configured = configured_presence(config_path);
     let mut v = presence_status_json(running.as_deref(), configured.as_deref());
     v["answer"] = json!(crate::net_dashboard::setup::read_setup_state(config_path).presence_notice);
+    // What switching it off means for a radio that is gone without signing off.
+    let periodic = shared.map(|s| periodic_signoff_secs(&s.config())).or_else(|| configured_config(config_path).map(|c| periodic_signoff_secs(&c)));
+    v["periodic_secs"] = json!(periodic);
     v
 }
 
+/// Without the presence check, a radio that lost the connection without signing off stays
+/// registered until the periodic registration check (`periodic_registration_secs`, T351) signs it
+/// off: the longest interval of the cells, 0 when a cell has it off (never signed off there).
+fn periodic_signoff_secs(cfg: &tetra_config::bluestation::StackConfig) -> u32 {
+    let cells: Vec<u32> = cfg.cells().iter().map(|(_, c, _)| c.periodic_registration_secs).collect();
+    if cells.contains(&0) { 0 } else { cells.into_iter().max().unwrap_or(0) }
+}
+
+fn configured_config(config_path: &str) -> Option<tetra_config::bluestation::StackConfig> {
+    std::fs::read_to_string(config_path).ok().and_then(|t| parsing::from_toml_str(&t).ok())
+}
+
 fn configured_presence(config_path: &str) -> Option<Vec<(u8, u32)>> {
-    std::fs::read_to_string(config_path).ok().and_then(|t| parsing::from_toml_str(&t).ok()).map(|c| presence_by_cell(&c))
+    configured_config(config_path).map(|c| presence_by_cell(&c))
 }
 
 /// After POST /api/presence-check/off was saved: remember the answer "off" when the saved config
@@ -1083,6 +1098,35 @@ main_carrier = 1525
         assert_eq!((v["active"].as_bool(), v["running_secs"].clone()), (Some(true), JsonValue::Null), "no running config: the file decides");
         let v = presence_check_status("/nonexistent/config.toml", None);
         assert_eq!(v["active"], false, "nothing known, nothing shown: {v}");
+    }
+
+    /// The warning says when a radio that is gone without signing off is signed off once the
+    /// check is off (Sebastian 2026-12-12): the periodic registration interval, from the config.
+    #[test]
+    fn presence_status_names_the_periodic_registration_interval() {
+        let status = |file: &str, running: Option<&str>| {
+            let f = write(file);
+            let shared = running.map(|t| SharedConfig::from_parts(parsing::from_toml_str(t).unwrap(), None));
+            presence_check_status(f.str(), shared.as_ref())["periodic_secs"].clone()
+        };
+        let periodic = |primary: u32, cell1: Option<u32>| {
+            let mut text = with_presence(Some(30), None).replace("[cell_info]\n", &format!("[cell_info]\nperiodic_registration_secs = {primary}\n"));
+            if let Some(v) = cell1 {
+                text = text.replace("[cells.cell_info]\n", &format!("[cells.cell_info]\nperiodic_registration_secs = {v}\n"));
+            }
+            text
+        };
+        let on = with_presence(Some(30), None);
+        assert_eq!(status(&on, Some(&on)), 3600, "default one hour");
+        let p90 = periodic(5400, None);
+        assert_eq!(status(&p90, Some(&p90)), 5400);
+        assert_eq!(status(&on, Some(&p90)), 5400, "the running station decides");
+        assert_eq!(status(&p90, None), 5400, "no running config: the file decides");
+        let p0 = periodic(0, None);
+        assert_eq!(status(&p0, Some(&p0)), 0, "periodic registration off: never signed off");
+        let longest = periodic(1800, Some(7200));
+        assert_eq!(status(&longest, Some(&longest)), 7200, "the longest cell");
+        assert_eq!(presence_check_status("/nonexistent/config.toml", None)["periodic_secs"], JsonValue::Null);
     }
 
     #[test]

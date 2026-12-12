@@ -24,7 +24,11 @@ warning recommends switching it off. "Switch off now" (`POST /api/presence-check
 restarts when other saved changes need it), stores `presence_notice = "off"` and the dashboard
 reads the result back. "Keep it on" needs the acknowledgement ticked (errors can occur; switch the
 check off first when they do) and stores `"keep_on"` (`POST /api/presence-check/answer`; `{"answer":
-null}` asks again).
+null}` asks again). The warning also says what switching it off means: a radio that loses the connection
+without signing off stays registered until the periodic registration check signs it off, every
+`periodic_registration_secs` (`periodic_secs` in the answer: the longest of the cells, from the running
+station or else the saved config; 0 = periodic registration off, such a radio stays), shown in hours
+or minutes.
 
 - `cell_info.presence_check_secs` is the time after the last accepted registration or
   decoded uplink. `0` (the default) disables these additional checks. Non-zero
