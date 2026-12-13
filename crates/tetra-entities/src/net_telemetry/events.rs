@@ -283,6 +283,9 @@ pub enum TelemetryEvent {
     /// network's name as the Brew server named it, empty when unknown. Display only. Appended
     /// last for bitcode wire-stability.
     MsVisitor { issi: u32, mcc: u16, mnc: u16, home_issi: u32, network: String },
+    /// The Brew server is being updated or restarted (extension `server-notice`). `phase`:
+    /// `net_brew::protocol::ServerNoticePhase`. Stays on the station (Telegram).
+    BrewServerNotice { seq: u64, started_ms: u64, update: bool, phase: u8, from: String, to: String },
 }
 
 impl TelemetryEvent {

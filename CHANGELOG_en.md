@@ -2,6 +2,14 @@
 
 Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), which the dashboard OTA reads and shows the sections after your current version from. Both files carry the same entries.
 
+## v0.8.5 — Brew server update: one Telegram message instead of "offline", and a tile in the menu
+
+- **A planned update or restart of the Brew server is no longer reported as an outage.** A server that supports it (extension `server-notice`, brew-server from 2.0.5 updated with its `update.sh` or the button on its dashboard) tells the station when an update starts, when it restarts and when it is back. The Telegram bot then posts one message "Brew server update is running" with the two versions, and edits that same message: "restarting", then "update finished" with begin, end and how long the connection was down. The usual "Brew backhaul disconnected / connected" pair and the "Station error" lines about the lost connection are left out for that restart. If the server does not come back within 10 minutes the message says so and the ordinary outage alert follows. A failed or rolled-back update is said as well. It belongs to the "Brew backhaul up/down" alerts (`alert_backhaul`).
+- **The new messages are in the station's language** (`[dashboard] language`: en, de, es, fr, pt, ro, hu, zh; English when none is set). The other bot messages stay as they are.
+- **Dashboard: tile in the menu while the Brew server is updated.** Below the "Update available" badge: "Brew server update in progress" with the versions, "restarting", and for two minutes the result.
+- **Fix: "Brew backhaul connected" on Telegram after a short interruption.** When the server was back within `backhaul_hysteresis_secs`, "disconnected" was sent but never "connected".
+- A server restarted in another way (`docker restart`, a crash) and servers without the extension are reported as before.
+
 ## v0.8.4 — Telegram: one retransmission warning per radio every 10 minutes
 
 - **Telegram: one retransmission warning per radio every 10 minutes.** A radio that cannot be reached (switched off, out of coverage or being programmed) answers no presence check, and each one put the warning "exhausted retransmissions" on Telegram, with `presence_check_secs = 30` one a minute. Now at most one per radio every 10 minutes reaches Telegram; the log still has them all.

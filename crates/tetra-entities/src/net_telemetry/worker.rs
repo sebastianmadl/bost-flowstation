@@ -202,6 +202,7 @@ fn is_local_only(event: &TelemetryEvent) -> bool {
     matches!(
         event,
         TelemetryEvent::TxVisual { .. }
+            | TelemetryEvent::BrewServerNotice { .. }
             | TelemetryEvent::CellRf {
                 event: CellRfEvent::TxVisual { .. },
                 ..
