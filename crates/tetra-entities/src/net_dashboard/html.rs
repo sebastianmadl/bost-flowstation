@@ -23237,7 +23237,7 @@ window.addEventListener('resize', () => {
 // is opened). If a newer version exists, show the sidebar glance badge + System
 // banner and highlight the Update button. Failures are silent.
 // The Brew server announced an update or a restart of itself (extension server-notice): a tile
-// in the menu while it runs, and for a short while its result. phase: 0 building, 1 restarting,
+// in the menu while it runs (15 minutes at most), and for one minute its result. phase: 0 building, 1 restarting,
 // 2 done, 3 failed, 4 rolled back.
 let brewNotice=null,brewNoticeTimer=null;
 function setBrewNotice(n){
@@ -23248,7 +23248,7 @@ function setBrewNotice(n){
   const hide=()=>{brewNotice=null;el.style.display='none';};
   if(!brewNotice)return hide();
   const running=n.phase===0||n.phase===1;
-  const left=(running?900:120)*1000-(Date.now()-brewNotice.at);
+  const left=(running?900:60)*1000-(Date.now()-brewNotice.at);
   if(left<=0)return hide();
   const key=n.phase===0?'srvn_run':n.phase===1?(n.update?'srvn_run':'srvn_rst'):n.phase===2?(n.update?'srvn_done':'srvn_rdone'):n.phase===3?'srvn_fail':'srvn_roll';
   el.classList.toggle('is-ok',n.phase===2);
