@@ -433,6 +433,16 @@ A measuring table per cell turns the receiver's dBFS into dBm at the RX input. O
   <img src="Docs/screenshots/15-radios-dbm.png" alt="Radio list — signal in dBm and S value" width="720"/>
 </p>
 
+## TX signal: ETSI measurement and carrier trim *(v0.8.10)*
+
+> **Status:** both off by default; not yet tested on air or on a spectrum analyser.
+
+New card **TX signal** on the RF page. A switch turns on the **ETSI TX measurement**: vector error (RMS and peak) and residual carrier C0 per TS 100 392-2 clause 6.6.1.2, one burst after an ideal receive filter, measured on the signal the station generates before the SDR. The **TX DC offset** (I and Q, ±0.05 of full scale, ± steps of 0.0001) cancels the LO leakage of the SDR; trim it while watching the carrier on a spectrum analyser. Both apply live without a restart, and while off the station behaves exactly as before. Guide (PDF): [English](Docs/tx-signal-guide-en.pdf) · [Deutsch](Docs/tx-signal-guide-de.pdf).
+
+<p align="center">
+  <img src="Docs/screenshots/16-tx-signal.png" alt="RF page — TX signal: ETSI measurement switch and TX DC offset" width="720"/>
+</p>
+
 ## Fleet Control: managed from the Brew server *(new in v0.5.11)*
 
 With a brew-server that offers Fleet Control, the station can be managed from the server over the existing control channel (`[command]`, WebSocket, works behind NAT, no new port). Nothing changes until the station's own administrator turns it on: Infrastructure page, Brew line → **Fleet Control** ("Station management by SwMI (BrewServer)"), default off, stored as `[command] fleet_control = true`. Switching it off asks twice and the server logs it for its admins and fleet managers.
