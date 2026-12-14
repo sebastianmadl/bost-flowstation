@@ -4,6 +4,11 @@ Notas para operadores. El dashboard OTA muestra las secciones posteriores a tu v
 
 English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 
+## v0.8.9 — Corrección: "Aplicar y reiniciar" restauraba los ajustes del primer arranque
+
+- **Corrección: tras el asistente de configuración, "Aplicar y reiniciar" restablecía frecuencia, dúplex, MCC/MNC y ponía el backend SDR en None.** El perfil de celda "Default" se tomaba una sola vez de la configuración que tenía la estación al abrir el dashboard por primera vez, que en una instalación nueva es la configuración de primer arranque del instalador. El asistente, la página Config y la página Seguridad solo cambian `config.toml`, así que el perfil conservaba los valores de primer arranque y **Aplicar y reiniciar** (perfiles rápidos en Inicio o Config) los volvía a escribir. El perfil de celda seleccionado y la selección Brew siguen ahora la configuración activa: si `config.toml` se guardó después del perfil, el perfil se vuelve a tomar de ella. Un perfil editado en su ficha después del último guardado de la configuración se sigue aplicando tal como se editó.
+- Las estaciones que ya tienen el perfil desfasado se corrigen al abrir el dashboard la próxima vez; no hay que hacer nada a mano.
+
 ## v0.8.8 — TEA set B (TEA5–TEA7) y cifrado SCK iniciado por la red (de upstream)
 
 - **`[security] swmi_initiated_ciphering = true` (opcional).** En una celda de clase 2, una radio que anuncia capacidad SCK pero se registra con el control de cifrado desactivado es cifrada por la red de todos modos: su D-LOCATION UPDATE ACCEPT lleva los parámetros de cifrado de la celda (KSG, SCKN) y el enlace descendente pasa a la SCK tras confirmarse el accept. Desactivado por defecto y adoptado solo por radios que se registraron en claro (observado con la Hytera PT580H, que nunca solicita cifrado), de modo que los terminales Motorola, que lo solicitan ellos mismos, nunca ven el elemento. Una radio que no envía un enlace ascendente cifrado en 20 s vuelve a claro y no se reintenta hasta su siguiente ITSI attach.

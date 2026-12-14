@@ -2,6 +2,11 @@
 
 Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), which the dashboard OTA reads and shows the sections after your current version from. Both files carry the same entries.
 
+## v0.8.9 — Fix: "Apply & Restart" put the first-boot settings back
+
+- **Fix: after Setup, "Apply & Restart" reset frequency, duplex, MCC/MNC and set the SDR backend to None.** The Cell profile "Default" was taken once from the config the station had when the dashboard was first opened, which on a new installation is the installer's first-boot config. Setup, the Config page and the Security page change only `config.toml`, so the profile kept the first-boot values, and **Apply & Restart** (Home "Quick profiles" or Config) wrote them back. The selected Cell profile and Brew selection now follow the live config: when `config.toml` was saved after the profile, the profile is taken from it again. A profile you edited on its sheet after the last config save is still applied as edited.
+- Stations that already have the stale profile are fixed on the next opening of the dashboard; nothing to do by hand.
+
 ## v0.8.8 — TEA set B (TEA5–TEA7) and network-initiated SCK ciphering (from upstream)
 
 - **`[security] swmi_initiated_ciphering = true` (opt-in).** On a class 2 cell, a radio that advertises SCK capability but registers with cipher control off is ciphered by the network anyway: its D-LOCATION UPDATE ACCEPT carries the cell's ciphering parameters (KSG, SCKN) and the downlink switches to the SCK after the accept is acknowledged. Off by default and taken only by radios that registered clear (observed with Hytera PT580H, which never requests ciphering itself), so Motorola terminals, which request it themselves, never see the element. A radio that does not send an encrypted uplink within 20 s is returned to clear and not retried until its next ITSI attach.
