@@ -12,7 +12,7 @@ English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 - **El servidor también recibe el nivel en dBm.** Nueva extensión Brew `rssi-dbm` (aparece en Server features): a un servidor que la ofrece, el mensaje RSSI lleva `rssi_dbm` junto a `rssi_dbfs` (más `dbm_cont`, `dbm_ant`, `dbm_type` cuando corresponden). brew-server lo muestra a partir de 2.0.6. Un servidor sin ella recibe exactamente lo mismo que antes.
 - **No se estima nada a partir de hojas de datos ni de ganancias.** Sin una tabla válida los niveles siguen en dBFS. Donde se aplica una tabla, tiene prioridad; la estimación con una referencia de la v0.8.6 (`FLOWSTATION_RSSI_REFERENCE_*`) solo se usa donde no se aplica ninguna tabla. El espectro sigue en dBFS (una tabla medida con una señal TETRA en el canal no dice nada sobre un único bin de la FFT).
 - Las tablas se guardan en `<config>.rx-levels.json`. Dónde está el cálculo: `tetra_core::rx_level` (`convert`, `s_value`), en la página `rxlConvert` y `rxlS`.
-- Hecho y en uso desde el 3 de diciembre de 2026, incorporado ahora.
+- Probado y en uso en nuestra red desde el 3 de diciembre de 2026, incorporado ahora. Capturas en el README (ajuste de RX).
 
 ## v0.8.6 — RSSI calibrado en dBm y telemetría opcional de la estación (de upstream)
 
