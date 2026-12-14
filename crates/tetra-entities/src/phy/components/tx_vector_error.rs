@@ -150,7 +150,7 @@ fn fit(z: &[ComplexSample], x: &[ComplexSample]) -> Option<(ComplexSample, Compl
 /// short or carries no modulation.
 pub fn measure(samples: &[ComplexSample], sample_rate: RealSample, taps: &[RealSample]) -> Option<VectorError> {
     let sps = (sample_rate / SYMBOL_RATE) as f64;
-    if !(sps >= 2.0) {
+    if sps.is_nan() || sps < 2.0 {
         return None;
     }
     let y = filter(samples, taps);

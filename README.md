@@ -443,6 +443,12 @@ New card **TX signal** on the RF page. A switch turns on the **ETSI TX measureme
   <img src="Docs/screenshots/16-tx-signal.png" alt="RF page — TX signal: ETSI measurement switch and TX DC offset" width="720"/>
 </p>
 
+<p align="center">
+  <img src="Docs/screenshots/17-tx-quality-etsi.png" alt="RF page — Signal Quality with the ETSI measurement on: vector error RMS and peak, residual carrier" width="720"/>
+</p>
+
+Changes: [`CHANGELOG_en.md`](CHANGELOG_en.md) (English) · [`CHANGELOG.md`](CHANGELOG.md) (Spanish).
+
 ## Fleet Control: managed from the Brew server *(new in v0.5.11)*
 
 With a brew-server that offers Fleet Control, the station can be managed from the server over the existing control channel (`[command]`, WebSocket, works behind NAT, no new port). Nothing changes until the station's own administrator turns it on: Infrastructure page, Brew line → **Fleet Control** ("Station management by SwMI (BrewServer)"), default off, stored as `[command] fleet_control = true`. Switching it off asks twice and the server logs it for its admins and fleet managers.
