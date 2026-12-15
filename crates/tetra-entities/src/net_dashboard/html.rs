@@ -22592,7 +22592,9 @@ function updateRfCarrierHints(){
   setText('rf-spectrum-hint', (t('rf_live')||'live') + ' · 512-bin FFT' + (summary ? ' · ' + summary : ''));
   setText('rf-waterfall-hint', 'rolling · viridis' + (summary ? ' · ' + summary : ''));
   setText('rf-constellation-hint', iqCarrier ? rfCarrierName(iqCarrier)+' IQ · mixed to baseband' : (multi ? t("ui_aggregate_iq_no_carrier_lock") : 'π/4-DQPSK'));
-  setText('rf-quality-hint', evmCarrier ? 'EVM '+rfCarrierName(evmCarrier)+' · OBW aggregate pre-PA' : (multi ? t("ui_aggregate_pre_pa_evm_obw_are_not_per_carrier") : t("rf_hint_quality")));
+  // One text while the ETSI measurement runs; every other update (constellation, spectrum)
+  // used to put the quick-estimate text back, so the hint flickered once a second.
+  setText('rf-quality-hint', rfState.txEtsi === true ? t('txs_hint_etsi') : (evmCarrier ? 'EVM '+rfCarrierName(evmCarrier)+' · OBW aggregate pre-PA' : (multi ? t("ui_aggregate_pre_pa_evm_obw_are_not_per_carrier") : t("rf_hint_quality"))));
 }
 
 function drawRfCarrierMarkers(ctx, w, h, sampleRate, centerFreq, carriers, opts){
@@ -22670,7 +22672,11 @@ function handleTxVisual(msg){
 function handleTxQuality(msg){
   // ETSI measurement (TS 100 392-2 cl. 6.6.1.2) is on when the peak vector error comes along.
   // A switch of the method starts the smoothing of the affected values afresh.
-  const etsi = msg.evm_peak_pct != null && isFinite(msg.evm_peak_pct);
+  // Sticky for a few seconds: a single update without a fresh burst result does not flip the
+  // labels and the hint back and forth.
+  const fresh = msg.evm_peak_pct != null && isFinite(msg.evm_peak_pct);
+  if(fresh) rfState.txEtsiAt = Date.now();
+  const etsi = fresh || (rfState.txEtsi === true && Date.now() - (rfState.txEtsiAt||0) < 5000);
   if(rfState.txEtsi !== etsi){ rfSmooth.evm_pct=[]; rfSmooth.evm_peak_pct=[]; rfSmooth.carrier_leakage_db=[]; rfState.txEtsi = etsi; }
   // All quality metrics go through the rolling smoother before being painted.
   const evm  = rfPushAvg('evm_pct',                   msg.evm_pct);
@@ -22688,7 +22694,6 @@ function handleTxQuality(msg){
   const evmText = fmtPct(evm, 2) + (etsi ? ' · '+t('txs_peak')+' '+fmtPct(peak, 1) : '') + evmSuffix;
   setText('rf-evm-label', etsi ? t('txs_evm_etsi') : t('rf_evm'));
   setText('rf-carrier-label', etsi ? t('txs_c0') : t('rf_carrier'));
-  setText('rf-quality-hint', etsi ? t('txs_hint_etsi') : t('rf_hint_quality'));
   paintQuality('rf-evm',     'rf-q-evm-wrap',  evmText, etsi ? evalEtsiVe(evm, peak) : evalEvm(evm));
   setText('rf-hero-evm', fmtPct(evm, 2) + evmSuffix);
   paintQuality('rf-papr',    'rf-q-papr-wrap', fmtDb(papr, 1),       evalPapr(papr));
@@ -24537,6 +24542,9 @@ mod tests {
         assert!(H.contains("evm_pct: [], evm_peak_pct: [], papr_db: [],"));
         assert!(H.contains("etsi ? evalEtsiVe(evm, peak) : evalEvm(evm)"));
         assert!(H.contains("etsi ? evalEtsiC0(cl) : evalCarrierLeakage(cl)"));
+        // One hint text while ETSI runs: only updateRfCarrierHints writes it, and it knows the mode.
+        assert_eq!(H.matches("setText('rf-quality-hint'").count(), 1);
+        assert!(H.contains("setText('rf-quality-hint', rfState.txEtsi === true ? t('txs_hint_etsi')"));
         for k in ["txs_title:", "txs_etsi:", "txs_dc_help:", "txs_evm_etsi:", "txs_c0:", "txs_hint_etsi:", "txs_live:"] {
             assert_eq!(H.matches(k).count(), 3, "{k} in en, de and es");
         }
