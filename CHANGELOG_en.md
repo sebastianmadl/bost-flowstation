@@ -2,6 +2,11 @@
 
 Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), which the dashboard OTA reads and shows the sections after your current version from. Both files carry the same entries.
 
+## v0.8.11 — Fix: a switched-off radio was asked again at every presence check, for ever
+
+- **Fix: a radio that did not answer the presence check was asked again at every check, without end.** It was signed off correctly, but the station kept sending it a registration command about once a minute; with the radio switched off every command went unanswered and left a retransmission warning. Now a signed-off radio is still asked for 10 minutes, so a radio that was only out of coverage for a moment is registered again with its groups as soon as it answers, and is then left alone. After that it is back as soon as it registers (switched on, back in coverage) or the station hears it transmit.
+- **No warning for these follow-up checks.** A missing answer from a radio that is already signed off is logged as information only, no retransmission warnings.
+
 ## v0.8.10 — ETSI TX measurement and TX carrier trim (RF page, both off by default)
 
 - **ETSI TX measurement (opt-in).** New card **TX signal** on the RF page with a switch. On, the quality strip shows the vector error as TS 100 392-2 clause 6.6.1.2 defines it: one burst of 255 symbols after an ideal root-raised-cosine receive filter, with frequency, phase and amplitude taken out, as RMS and peak, and the residual carrier C0 in dB. Limits: RMS below 10 %, peak below 30 %, residual carrier below -26 dB. The old EVM value had no receive filter and read several times too high (about 14 % for a signal that measures below 1 % this way). Off (default), everything shows as before. It measures the signal the station generates, before the SDR: errors of the SDR and the PA (LO leakage, I/Q imbalance, PA distortion) need a spectrum analyser at the antenna output.

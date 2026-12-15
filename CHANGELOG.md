@@ -4,6 +4,11 @@ Notas para operadores. El dashboard OTA muestra las secciones posteriores a tu v
 
 English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 
+## v0.8.11 — Corrección: una radio apagada se consultaba en cada comprobación de presencia, sin fin
+
+- **Corrección: una radio que no respondía a la comprobación de presencia se volvía a consultar en cada comprobación, sin fin.** Se daba de baja correctamente, pero la estación le seguía enviando una orden de registro aproximadamente cada minuto; con la radio apagada ninguna orden tenía respuesta y quedaba un aviso de retransmisiones. Ahora una radio dada de baja se sigue consultando 10 minutos, de modo que una radio que solo había perdido la cobertura un momento se registra de nuevo con sus grupos en cuanto responde, y después se deja en paz. A partir de ahí vuelve en cuanto se registra (al encenderla o al volver a cobertura) o la estación la oye transmitir.
+- **Sin avisos por estas consultas posteriores.** La falta de respuesta de una radio ya dada de baja solo se registra como información, sin avisos de retransmisiones.
+
 ## v0.8.10 — Medida TX ETSI y ajuste de portadora TX (página RF, ambos desactivados por defecto)
 
 - **Medida TX ETSI (opcional).** Nueva tarjeta **Señal TX** en la página RF con un interruptor. Activada, la franja de calidad muestra el error vectorial tal como lo define TS 100 392-2 apartado 6.6.1.2: una ráfaga de 255 símbolos tras un filtro de recepción ideal de coseno alzado raíz, quitando frecuencia, fase y amplitud, como RMS y pico, y la portadora residual C0 en dB. Límites: RMS por debajo del 10 %, pico por debajo del 30 %, portadora residual por debajo de -26 dB. El valor EVM anterior no tenía filtro de recepción y salía varias veces demasiado alto (unos 14 % para una señal que medida así queda por debajo del 1 %). Desactivada (por defecto), todo se muestra como antes. Mide la señal que genera la estación, antes del SDR: los errores del SDR y del PA (fuga del LO, desequilibrio I/Q, distorsión del PA) necesitan un analizador de espectro en la salida de antena.
