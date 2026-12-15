@@ -2,6 +2,10 @@
 
 Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), which the dashboard OTA reads and shows the sections after your current version from. Both files carry the same entries.
 
+## v0.8.12 — Pluto SDR restart removed from this edition
+
+- **Removed: Restart Pluto SDR.** The power menu entry, the `[pluto]` login settings and the Fleet Control command to reboot a Pluto over SSH are no longer part of this edition. A `[pluto]` section left in the config is ignored.
+
 ## v0.8.11 — Fix: a switched-off radio was asked again at every presence check, for ever
 
 - **Fix: a radio that did not answer the presence check was asked again at every check, without end.** It was signed off correctly, but the station kept sending it a registration command about once a minute; with the radio switched off every command went unanswered and left a retransmission warning. Now a signed-off radio is still asked for 10 minutes, so a radio that was only out of coverage for a moment is registered again with its groups as soon as it answers, and is then left alone. After that it is back as soon as it registers (switched on, back in coverage) or the station hears it transmit.

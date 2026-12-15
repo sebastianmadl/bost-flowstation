@@ -4,6 +4,10 @@ Notas para operadores. El dashboard OTA muestra las secciones posteriores a tu v
 
 English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 
+## v0.8.12 — Reinicio del Pluto SDR retirado de esta edición
+
+- **Retirado: Reiniciar Pluto SDR.** La entrada del menú de encendido, los ajustes de acceso `[pluto]` y el comando de Fleet Control para reiniciar un Pluto por SSH ya no forman parte de esta edición. Una sección `[pluto]` que quede en la configuración se ignora.
+
 ## v0.8.11 — Corrección: una radio apagada se consultaba en cada comprobación de presencia, sin fin
 
 - **Corrección: una radio que no respondía a la comprobación de presencia se volvía a consultar en cada comprobación, sin fin.** Se daba de baja correctamente, pero la estación le seguía enviando una orden de registro aproximadamente cada minuto; con la radio apagada ninguna orden tenía respuesta y quedaba un aviso de retransmisiones. Ahora una radio dada de baja se sigue consultando 10 minutos, de modo que una radio que solo había perdido la cobertura un momento se registra de nuevo con sus grupos en cuanto responde, y después se deja en paz. A partir de ahí vuelve en cuanto se registra (al encenderla o al volver a cobertura) o la estación la oye transmitir.

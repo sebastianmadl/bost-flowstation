@@ -47,7 +47,6 @@ pub fn default_test_config_bs() -> StackConfig {
         emergency: CfgEmergency::default(),
         // The tests switch the status answers on themselves.
         status: tetra_config::bluestation::CfgStatus { ack: false },
-        pluto: tetra_config::bluestation::CfgPluto::default(),
         multi_network: CfgMultiNetwork::default(),
     }
 }

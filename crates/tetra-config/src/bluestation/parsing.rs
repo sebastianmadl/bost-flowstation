@@ -18,7 +18,6 @@ use super::sec_dapnet::{CfgDapnetDto, apply_dapnet_patch};
 use super::sec_dashboard::{CfgDashboardDto, apply_dashboard_patch};
 use super::sec_emergency::{CfgEmergencyDto, apply_emergency_patch};
 use super::sec_status::{CfgStatusDto, apply_status_patch};
-use super::sec_pluto::{CfgPlutoDto, apply_pluto_patch};
 use super::sec_geoalarm::{CfgGeoalarmDto, apply_geoalarm_patch};
 use super::sec_health::{CfgHealthDto, apply_health_patch};
 use super::sec_lst_dispatch::{CfgLstDispatchDto, apply_lst_dispatch_patch};
@@ -97,6 +96,9 @@ pub fn from_toml_str(toml_str: &str) -> Result<StackConfig, Box<dyn std::error::
     let extra_cells = parse_extra_cells(raw_cells, &primary_cell_info_raw, &primary_security_raw)?;
     // `[networks]` is a table of free-form names, parsed by hand like the cells.
     let raw_networks = raw.remove("networks");
+    // `[pluto]` (SSH login for the Pluto restart, v0.7.6 to v0.8.11) is no longer used; a
+    // section left over from those versions is dropped instead of refusing the config.
+    raw.remove("pluto");
 
     // Now deserialise the (mutated) Value into the typed root — neighbor_cells_ca
     // has been removed so it will not appear in the flatten HashMap.
@@ -228,12 +230,6 @@ pub fn from_toml_str(toml_str: &str) -> Result<StackConfig, Box<dyn std::error::
         return Err(format!("Unrecognized fields in status config: {:?}", sorted_keys(&status.extra)).into());
     }
 
-    if let Some(ref pluto) = root.pluto
-        && !pluto.extra.is_empty()
-    {
-        return Err(format!("Unrecognized fields in pluto config: {:?}", sorted_keys(&pluto.extra)).into());
-    }
-
     // Optional emergency section — reject typos so a mis-spelled toggle isn't silently ignored.
     if let Some(ref emergency) = root.emergency
         && !emergency.extra.is_empty()
@@ -303,7 +299,6 @@ pub fn from_toml_str(toml_str: &str) -> Result<StackConfig, Box<dyn std::error::
         health: apply_health_patch(root.health.unwrap_or_default()),
         emergency: apply_emergency_patch(root.emergency.unwrap_or_default()),
         status: apply_status_patch(root.status.unwrap_or_default()),
-        pluto: apply_pluto_patch(root.pluto.unwrap_or_default()),
         multi_network: apply_multi_network_patch(root.multi_network.unwrap_or_default()),
     };
 
@@ -454,7 +449,6 @@ struct TomlConfigRoot {
     health: Option<CfgHealthDto>,
     emergency: Option<CfgEmergencyDto>,
     status: Option<CfgStatusDto>,
-    pluto: Option<CfgPlutoDto>,
     multi_network: Option<CfgMultiNetworkDto>,
 
     #[serde(flatten)]
@@ -785,6 +779,12 @@ main_carrier_number = 1586
             .collect();
         let toml = minimal_toml(&entries);
         assert!(from_toml_str(&toml).is_err(), "should reject >7 neighbours");
+    }
+
+    #[test]
+    fn left_over_pluto_section_is_ignored() {
+        let toml = format!("{}\n[pluto]\nssh_user = \"root\"\nssh_password = \"analog\"\n", minimal_toml(""));
+        assert!(from_toml_str(&toml).is_ok(), "a [pluto] section from v0.7.6 to v0.8.11 must not stop the station");
     }
 
     #[test]
