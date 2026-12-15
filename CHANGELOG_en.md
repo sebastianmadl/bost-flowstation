@@ -2,6 +2,13 @@
 
 Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), which the dashboard OTA reads and shows the sections after your current version from. Both files carry the same entries.
 
+## v0.8.13 — SDS log keeps umlauts, German dashboard complete, English texts proofread
+
+- **Fix: umlauts and accents were missing in the SDS log.** A text such as "Gerät" showed as "Gert", because the log kept plain ASCII only. The log now reads the text coding scheme of the message (ETSI TS 100 392-2 table 29.29: Latin 1, ISO 8859-15, UCS-2) and skips the time stamp when the message carries one (table 29.28). The radios always received the right text; only the display on the station was wrong. Texts in the 7-bit alphabet are shown as before.
+- **Replies the station sends itself keep their special characters** (for example "°" in the host temperature): every Latin 1 character is sent as one character.
+- **German dashboard complete.** 1168 texts had no German translation and were shown in English; all of them are translated now, and the page counter under the logs and the key count on the Security page follow the language. 31 older German texts were corrected or brought in line with the English ones ("Funkgeräte" and "Rufe" instead of "Radios" and "Anrufe", "Notruf" instead of "Notfall", informal address everywhere).
+- **English texts proofread.** 19 corrections: four Spanish texts that sat in the English table ("Inicio", "Apagado", "Sin conexión con BS", "BS sin respuesta") are English now and stay Spanish in the Spanish dashboard; one spelling for "neighbour" and "centre"; small grammar fixes.
+
 ## v0.8.12 — Pluto SDR restart removed from this edition
 
 - **Removed: Restart Pluto SDR.** The power menu entry, the `[pluto]` login settings and the Fleet Control command to reboot a Pluto over SSH are no longer part of this edition. A `[pluto]` section left in the config is ignored.

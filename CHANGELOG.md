@@ -4,6 +4,13 @@ Notas para operadores. El dashboard OTA muestra las secciones posteriores a tu v
 
 English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 
+## v0.8.13 — El registro de SDS conserva las diéresis, dashboard en alemán completo, textos en inglés revisados
+
+- **Corrección: faltaban las diéresis y los acentos en el registro de SDS.** Un texto como "Gerät" aparecía como "Gert", porque el registro solo conservaba ASCII. Ahora lee el esquema de codificación del mensaje (ETSI TS 100 392-2 tabla 29.29: Latin 1, ISO 8859-15, UCS-2) y salta la marca de tiempo cuando el mensaje la lleva (tabla 29.28). Las radios siempre recibieron el texto correcto; solo fallaba la vista en la estación. Los textos en el alfabeto de 7 bits se muestran como antes.
+- **Las respuestas que envía la propia estación conservan sus caracteres especiales** (por ejemplo "°" en la temperatura del host): cada carácter de Latin 1 se envía como un carácter.
+- **Dashboard en alemán completo.** 1168 textos no tenían traducción al alemán y se mostraban en inglés; ahora están todos traducidos, y el contador de páginas bajo los registros y el número de claves en la página Seguridad siguen el idioma. Se corrigieron 31 textos alemanes antiguos o se igualaron con los ingleses.
+- **Textos en inglés revisados.** 19 correcciones: cuatro textos en español que estaban en la tabla inglesa ("Inicio", "Apagado", "Sin conexión con BS", "BS sin respuesta") ahora están en inglés y siguen en español en el dashboard español; una sola grafía para "neighbour" y "centre"; pequeñas correcciones de gramática.
+
 ## v0.8.12 — Reinicio del Pluto SDR retirado de esta edición
 
 - **Retirado: Reiniciar Pluto SDR.** La entrada del menú de encendido, los ajustes de acceso `[pluto]` y el comando de Fleet Control para reiniciar un Pluto por SSH ya no forman parte de esta edición. Una sección `[pluto]` que quede en la configuración se ignora.
