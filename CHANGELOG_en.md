@@ -2,6 +2,11 @@
 
 Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), which the dashboard OTA reads and shows the sections after your current version from. Both files carry the same entries.
 
+## v0.8.15 — Call end reaches the Brew server when the call timeout cuts an over
+
+- **Fix: a group call released by the call timeout while a radio was still talking stayed open on the Brew server.** When the call length limit (`call_timeout_secs`, default 120 s, counted from the start of the call including hang time) ran out in the middle of an over, the station released the call on the air but did not tell the Brew server that the over had ended. The server kept the call for another minute and showed the talker twice when the radio keyed up again. The station now ends the over on the server at the same moment.
+- Note for long conversations: the call timeout counts the whole call, not each press of PTT. Quick turn-taking within the hang time keeps it one call, so a long conversation is cut after `call_timeout_secs`. Raise the value in `[cell_info]` (Config → Network → Advanced network / timers) or set 0 for no limit.
+
 ## v0.8.14 — Saving a setting no longer overwrites the config file
 
 - **Fix: the Live settings form could overwrite what was changed in the Raw config, and the other way round.** Each of the two editors on the Config page kept the values it had loaded when the page was opened. A save from the form after a save in the Raw config wrote the form's older values over the newer ones. Now each save is checked against the file as it is at that moment: if the file changed since the editor loaded it (other editor, other tab, other browser, Brew server, SSH), the save is refused with a message, nothing is written, and the editor loads the current file. After every save both editors reload, so a change in one shows in the other at once.

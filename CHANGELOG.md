@@ -4,6 +4,11 @@ Notas para operadores. El dashboard OTA muestra las secciones posteriores a tu v
 
 English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 
+## v0.8.15 — El fin de la llamada llega al servidor Brew cuando el tiempo máximo de llamada corta una transmisión
+
+- **Corrección: una llamada de grupo liberada por el tiempo máximo de llamada mientras una radio seguía hablando quedaba abierta en el servidor Brew.** Cuando el límite de duración de la llamada (`call_timeout_secs`, por defecto 120 s, contado desde el inicio de la llamada incluido el tiempo de espera) vencía en medio de una transmisión, la estación liberaba la llamada en el aire pero no avisaba al servidor Brew de que la transmisión había terminado. El servidor mantenía la llamada otro minuto y mostraba al hablante dos veces cuando la radio volvía a transmitir. Ahora la estación termina la transmisión en el servidor en el mismo momento.
+- Nota para conversaciones largas: el tiempo máximo cuenta la llamada entera, no cada pulsación de PTT. Los turnos rápidos dentro del tiempo de espera mantienen una sola llamada, así que una conversación larga se corta tras `call_timeout_secs`. Sube el valor en `[cell_info]` (Config → Network → Advanced network / timers) o pon 0 para no tener límite.
+
 ## v0.8.14 — Guardar un ajuste ya no sobrescribe el archivo de configuración
 
 - **Corrección: el formulario de ajustes en vivo podía sobrescribir lo cambiado en la configuración Raw, y al revés.** Cada uno de los dos editores de la página Config conservaba los valores cargados al abrir la página. Guardar desde el formulario después de guardar en Raw escribía los valores antiguos del formulario sobre los nuevos. Ahora cada guardado se comprueba contra el archivo tal como está en ese momento: si el archivo cambió desde que el editor lo cargó (otro editor, otra pestaña, otro navegador, servidor Brew, SSH), el guardado se rechaza con un mensaje, no se escribe nada y el editor carga el archivo actual. Después de cada guardado se recargan los dos editores, así un cambio en uno aparece enseguida en el otro.
