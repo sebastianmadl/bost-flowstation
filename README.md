@@ -51,6 +51,17 @@ Based on FlowStation by **Razvan Zeces / YO6RZV** (itself built on [tetra-bluest
 | **Text messages wait for the server** *(new in v0.7.3)* | Text SDS sent while the Brew link is down are kept (200 messages, 30 minutes) and sent when it is back, with the time the station received them (`sds-time`) |
 | **Ambience Listening (SS-AL)** *(new in v0.5.4)* | Dispatcher-invoked receive-only call: a supporting radio connects and keys its mic on its own (indicated on the radio, not covert) |
 | **Request for Location (LIP)** *(new in v0.5.4)* | Dispatcher asks a radio for its position (once or polled); the LIP report reaches the console that requested it |
+| **Carrier calculator and update source** *(new in v0.5.8)* | Config → RF fills band, offset, main carrier and RX from the downlink frequency, for every band and duplex table; updates from any repository and branch without SSH |
+| **RX gain calibration** *(new in v0.5.9)* | RF page sweeps LNA and PGA on the live SDR (SX1255/SX1257, LimeSDR) and measures noise floor and LO/DC leak per step |
+| **Per-ISSI home mode text** *(new in v0.5.14)* | An individual text per listed radio while it is registered, resend time in seconds |
+| **WireGuard and sensor graphs** *(new in v0.6.0)* | Tunnel and peers set up on the Network tab; System tab graphs for power, temperatures and voltages |
+| **Telegram alerts** | Radio connect / disconnect, radio dropped (T351), LIP, Brew backhaul, station health and warnings to a Telegram chat; optional "System IP info" *(v0.7.0)*; at most one retransmission warning per radio every 10 minutes *(v0.8.4)* |
+| **System page: board, CPU and power supply** *(new in v0.8.0)* | Board, core and clock on a Raspberry Pi, under-voltage and throttling, Pi 4 core and SDRAM voltages |
+| **Presence check** *(off by default since v0.7.0)* | Optional check of silent radios (`presence_check_secs`); the dashboard warns after login while it runs; see [Radio presence](Docs/radio-presence.md) |
+| **Stun and unstun from the Brew server** *(new in v0.8.2)* | Temporary disabling of a radio (D-DISABLE / D-ENABLE, Brew `ms-disable`) |
+| **Brew server update notice** *(new in v0.8.5)* | A planned update or restart of the server is one Telegram message and a menu tile instead of an outage alarm (Brew `server-notice`) |
+| **RX alignment in dBm** *(new in v0.8.7)* | Receive levels in dBm and as S value from a table measured per cell, also sent to the Brew server (`rssi-dbm`); see [RX alignment](#rx-alignment-levels-in-dbm-and-as-s-value-v087) |
+| **TX signal: ETSI measurement and carrier trim** *(new in v0.8.10)* | Vector error and residual carrier per TS 100 392-2 clause 6.6.1.2, and a TX DC offset against the SDR's LO leakage; both off by default; see [TX signal](#tx-signal-etsi-measurement-and-carrier-trim-v0810) |
 
 ---
 
