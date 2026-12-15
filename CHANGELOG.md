@@ -16,7 +16,7 @@ English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 - Ambos se aplican en vivo, sin reiniciar, y actúan sobre el SDR de la celda principal. La tarjeta solo escribe estas claves en `config.toml` (se guarda un `.bak`); al desactivar se quitan de nuevo.
 - El texto de ayuda de la franja Calidad de señal se queda fijo mientras la medida ETSI está activa (antes cambiaba cada segundo).
 - Corrección: la medida ETSI daba unos 24 % RMS y mostraba un anillo como constelación cuando la portadora estaba 20 Hz o más fuera del centro del SDR (visto en una estación SX1255). El desplazamiento de frecuencia se quita ahora antes de decidir los símbolos.
-- Guía con los pasos de ajuste (PDF): [inglés](Docs/tx-signal-guide-en.pdf), [alemán](Docs/tx-signal-guide-de.pdf). Capturas en el README ("TX signal: ETSI measurement and carrier trim").
+- Guía con los pasos de ajuste (PDF): [inglés](Docs/tx-signal-guide-en.pdf), [alemán](Docs/tx-signal-guide-de.pdf). Ajuste con un NooElec (RTL-SDR) y SDR++ (PDF): [inglés](Docs/tx-trim-sdrpp-en.pdf), [alemán](Docs/tx-trim-sdrpp-de.pdf). Capturas en el README ("TX signal: ETSI measurement and carrier trim").
 
 ## v0.8.9 — Corrección: "Aplicar y reiniciar" restauraba los ajustes del primer arranque
 

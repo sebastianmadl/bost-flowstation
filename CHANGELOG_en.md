@@ -14,7 +14,7 @@ Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), whi
 - Both apply live, without a restart, and act on the primary cell's SDR. The card writes only these keys into `config.toml` (a `.bak` is kept); switching off removes them again.
 - The hint of the Signal Quality strip stays on one text while the ETSI measurement runs (it switched once a second).
 - Fix: the ETSI measurement read about 24 % RMS and showed a ring as constellation when the carrier was 20 Hz or more off the SDR centre (seen on an SX1255 station). The frequency offset is now taken out before the symbols are decided.
-- Guide with the trimming steps (PDF): [English](Docs/tx-signal-guide-en.pdf), [Deutsch](Docs/tx-signal-guide-de.pdf). Screenshots in the README ("TX signal: ETSI measurement and carrier trim").
+- Guide with the trimming steps (PDF): [English](Docs/tx-signal-guide-en.pdf), [Deutsch](Docs/tx-signal-guide-de.pdf). Trimming with a NooElec (RTL-SDR) and SDR++ (PDF): [English](Docs/tx-trim-sdrpp-en.pdf), [Deutsch](Docs/tx-trim-sdrpp-de.pdf). Screenshots in the README ("TX signal: ETSI measurement and carrier trim").
 
 ## v0.8.9 — Fix: "Apply & Restart" put the first-boot settings back
 
