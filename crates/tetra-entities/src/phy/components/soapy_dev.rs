@@ -1919,6 +1919,13 @@ mod live_tests {
         assert!(ve.peak < 0.15, "peak vector error {}", ve.peak);
         assert!(ve.residual_carrier < 0.01, "residual carrier {}", ve.residual_carrier);
 
+        // A carrier off the SDR centre (ppm correction) must read the same.
+        for hz in [20.0f64, 200.0, -500.0] {
+            let shifted = tx_vector_error::downconvert(signal, -hz, fs as RealSample);
+            let off = tx_vector_error::measure(&shifted, fs as RealSample, &taps).expect("measured");
+            assert!(off.rms < 0.05 && off.peak < 0.15, "{hz} Hz off centre: RMS {} peak {}", off.rms, off.peak);
+        }
+
         // The old snapshot reading on the same samples (one block, no receive filter).
         let (tx_sink, _rx) = crate::net_telemetry::channel::telemetry_channel();
         let mut monitor = TxSignalMonitor::new(&mut planner, tx_sink, fs as RealSample, carrier, vec![(1521, carrier)], false);

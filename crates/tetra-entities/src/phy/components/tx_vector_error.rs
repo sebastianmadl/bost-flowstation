@@ -191,18 +191,29 @@ pub fn measure(samples: &[ComplexSample], sample_rate: RealSample, taps: &[RealS
     }
     let z = symbols_at(&y, edge + best.1, sps, count)?;
 
-    // First decisions: the eighth power removes the modulation and leaves 8× the phase.
+    // First decisions: the eighth power removes the modulation and leaves 8× the phase. A
+    // frequency offset (a carrier off the SDR centre by its ppm correction) turns the phase
+    // from symbol to symbol, so the rotation per symbol is taken out first: the phase step of
+    // the eighth powers is 8·Θ, unambiguous up to ±π/8 per symbol (±1125 Hz).
     let zc = symbols_at(&yc, edge + best.1, sps, count)?;
-    let p8: ComplexSample = zc.iter().map(|v| {
-        let v2 = *v * *v;
-        let v4 = v2 * v2;
-        v4 * v4
-    }).fold(ComplexSample::ZERO, |a, b| a + b);
-    if p8.norm() <= 0.0 {
+    let p8: Vec<ComplexSample> = zc
+        .iter()
+        .map(|v| {
+            let n = v.norm();
+            let u = if n > 0.0 { *v / n } else { ComplexSample::ZERO };
+            let u2 = u * u;
+            let u4 = u2 * u2;
+            u4 * u4
+        })
+        .collect();
+    let step8: ComplexSample = p8.windows(2).map(|w| w[1] * w[0].conj()).fold(ComplexSample::ZERO, |a, b| a + b);
+    let theta0 = step8.im.atan2(step8.re) as f64 / 8.0;
+    let sum8: ComplexSample = p8.iter().enumerate().map(|(k, v)| *v * cis(-8.0 * theta0 * k as f64)).fold(ComplexSample::ZERO, |a, b| a + b);
+    if sum8.norm() <= 0.0 {
         return None;
     }
-    let rot = cis(-(p8.im.atan2(p8.re) as f64) / 8.0);
-    let mut s: Vec<ComplexSample> = zc.iter().map(|v| decide(*v * rot)).collect();
+    let phase0 = sum8.im.atan2(sum8.re) as f64 / 8.0;
+    let mut s: Vec<ComplexSample> = zc.iter().enumerate().map(|(k, v)| decide(*v * cis(-(phase0 + theta0 * k as f64)))).collect();
 
     // Θ from the symbol-to-symbol rotation of Z(k)·S*(k), then C0, C1 by least squares;
     // a second pass decides again with the fitted model.
@@ -327,6 +338,22 @@ mod tests {
         // 0.06 and -0.08 of the RMS: about 0.1 of the symbol amplitude.
         assert!((ve.residual_carrier - 0.1).abs() < 0.02, "c0 {}", ve.residual_carrier);
         assert!((ve.rms - base.rms).abs() < 0.01, "rms {} vs {}", ve.rms, base.rms);
+    }
+
+    /// Seen on a station on 2026-12-15: a carrier 20 Hz or more off the SDR centre (its ppm
+    /// correction) read 24 % RMS and a ring as constellation, on a clean signal.
+    #[test]
+    fn a_carrier_off_the_centre_measures_like_a_centred_one() {
+        let clean = tetra_signal(400);
+        let base = measure(&clean, FS, &rrc_taps(FS, FILTER_SPAN_SYMBOLS)).unwrap();
+        for hz in [5.0, 20.0, 50.0, 200.0, -500.0] {
+            let shifted = downconvert(&clean, -hz, FS);
+            let ve = measure(&shifted, FS, &rrc_taps(FS, FILTER_SPAN_SYMBOLS)).unwrap();
+            assert!((ve.rms - base.rms).abs() < 0.005, "{hz} Hz: rms {} vs {}", ve.rms, base.rms);
+            assert!(ve.peak < 0.05, "{hz} Hz: peak {}", ve.peak);
+            let want = std::f64::consts::TAU * hz / SYMBOL_RATE as f64;
+            assert!((ve.theta as f64 - want).abs() < 1e-3, "{hz} Hz: theta {} vs {want}", ve.theta);
+        }
     }
 
     #[test]

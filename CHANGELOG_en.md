@@ -8,6 +8,7 @@ Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), whi
 - **TX DC offset (carrier leakage trim, opt-in).** Two values, I and Q, in parts of full scale (±0.05), set on the same card with ± buttons in steps of 0.0001 or in `[phy_io.soapysdr]` as `tx_dc_offset_i` / `tx_dc_offset_q`. They are added to the TX signal to cancel the LO leakage of the SDR; trim them while watching the carrier on a spectrum analyser. 0 (default) leaves the TX signal exactly as before.
 - Both apply live, without a restart, and act on the primary cell's SDR. The card writes only these keys into `config.toml` (a `.bak` is kept); switching off removes them again.
 - The hint of the Signal Quality strip stays on one text while the ETSI measurement runs (it switched once a second).
+- Fix: the ETSI measurement read about 24 % RMS and showed a ring as constellation when the carrier was 20 Hz or more off the SDR centre (seen on an SX1255 station). The frequency offset is now taken out before the symbols are decided.
 - Guide with the trimming steps (PDF): [English](Docs/tx-signal-guide-en.pdf), [Deutsch](Docs/tx-signal-guide-de.pdf). Screenshots in the README ("TX signal: ETSI measurement and carrier trim").
 
 ## v0.8.9 — Fix: "Apply & Restart" put the first-boot settings back

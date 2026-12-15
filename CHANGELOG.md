@@ -10,6 +10,7 @@ English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 - **Offset DC TX (ajuste de fuga de portadora, opcional).** Dos valores, I y Q, en partes del fondo de escala (±0,05), ajustables en la misma tarjeta con los botones ± en pasos de 0,0001 o en `[phy_io.soapysdr]` como `tx_dc_offset_i` / `tx_dc_offset_q`. Se suman a la señal TX para cancelar la fuga del LO del SDR; ajústalos observando la portadora con un analizador de espectro. 0 (por defecto) deja la señal TX exactamente como antes.
 - Ambos se aplican en vivo, sin reiniciar, y actúan sobre el SDR de la celda principal. La tarjeta solo escribe estas claves en `config.toml` (se guarda un `.bak`); al desactivar se quitan de nuevo.
 - El texto de ayuda de la franja Calidad de señal se queda fijo mientras la medida ETSI está activa (antes cambiaba cada segundo).
+- Corrección: la medida ETSI daba unos 24 % RMS y mostraba un anillo como constelación cuando la portadora estaba 20 Hz o más fuera del centro del SDR (visto en una estación SX1255). El desplazamiento de frecuencia se quita ahora antes de decidir los símbolos.
 - Guía con los pasos de ajuste (PDF): [inglés](Docs/tx-signal-guide-en.pdf), [alemán](Docs/tx-signal-guide-de.pdf). Capturas en el README ("TX signal: ETSI measurement and carrier trim").
 
 ## v0.8.9 — Corrección: "Aplicar y reiniciar" restauraba los ajustes del primer arranque
