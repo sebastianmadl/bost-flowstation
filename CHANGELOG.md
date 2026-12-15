@@ -4,6 +4,14 @@ Notas para operadores. El dashboard OTA muestra las secciones posteriores a tu v
 
 English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 
+## v0.8.14 — Guardar un ajuste ya no sobrescribe el archivo de configuración
+
+- **Corrección: el formulario de ajustes en vivo podía sobrescribir lo cambiado en la configuración Raw, y al revés.** Cada uno de los dos editores de la página Config conservaba los valores cargados al abrir la página. Guardar desde el formulario después de guardar en Raw escribía los valores antiguos del formulario sobre los nuevos. Ahora cada guardado se comprueba contra el archivo tal como está en ese momento: si el archivo cambió desde que el editor lo cargó (otro editor, otra pestaña, otro navegador, servidor Brew, SSH), el guardado se rechaza con un mensaje, no se escribe nada y el editor carga el archivo actual. Después de cada guardado se recargan los dos editores, así un cambio en uno aparece enseguida en el otro.
+- **Corrección: guardar el formulario de ajustes en vivo eliminaba ajustes de Brew que no tienen campo en él** (`whitelisted_ssis`, `pbx_gateway_issis`, `jitter_initial_latency_frames`, `backhaul_hysteresis_secs` y cualquier otra clave escrita a mano). Ahora se conservan. Lo mismo vale para "Aplicar y reiniciar" de un perfil Brew del mismo servidor.
+- **Corrección: varias páginas reescribían todo el archivo de configuración, eliminando todos los comentarios y cambiando el orden de las secciones.** Ocurría al guardar la página Infraestructura, con el interruptor de la comprobación de presencia, en la página Setup, con el idioma de la estación, con el interruptor de Fleet Control, con "Aplicar y reiniciar" de los perfiles y con cada cambio enviado desde el servidor Brew (Fleet Control). Ahora todos cambian solo los valores que ajustan; los comentarios, el orden y la escritura de todo lo demás quedan como estaban, también un comentario detrás de un valor cambiado.
+- **Los perfiles siguen al archivo de configuración de forma fiable.** Si la configuración se cambió fuera de los perfiles ya no se decide por las fechas de los archivos (erróneas en una Pi sin batería de reloj) sino comparando el contenido, así "Aplicar y reiniciar" nunca devuelve valores antiguos de celda o de Brew.
+- Un formulario que no ha terminado de cargar ya no se puede guardar (habría escrito valores de relleno).
+
 ## v0.8.13 — El registro de SDS conserva las diéresis, dashboard en alemán completo, textos en inglés revisados
 
 - **Corrección: faltaban las diéresis y los acentos en el registro de SDS.** Un texto como "Gerät" aparecía como "Gert", porque el registro solo conservaba ASCII. Ahora lee el esquema de codificación del mensaje (ETSI TS 100 392-2 tabla 29.29: Latin 1, ISO 8859-15, UCS-2) y salta la marca de tiempo cuando el mensaje la lleva (tabla 29.28). Las radios siempre recibieron el texto correcto; solo fallaba la vista en la estación. Los textos en el alfabeto de 7 bits se muestran como antes.
