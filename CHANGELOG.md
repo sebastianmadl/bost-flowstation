@@ -4,6 +4,10 @@ Notas para operadores. El dashboard OTA muestra las secciones posteriores a tu v
 
 English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 
+## v0.8.15_Sepura — Versión de prueba: la aceptación de registro indica el intervalo 1 a los equipos Sepura
+
+- **Versión de prueba para un Sepura STP8040 que volvía a registrarse cada 15 a 20 segundos.** A un equipo que lo pide ("CLCH needed" o "common SCCH" en su clase) se le indicaba en la aceptación de registro que escuchara el intervalo 2 en la trama 18 del modo mínimo. Ahora se le indica el intervalo 1, donde esta estación tiene su canal de control (TS 100 392-2 cláusula 16.10.46, tablas 16.89, 16.90 y 16.36). Aún no está confirmado que esto corrija el equipo.
+
 ## v0.8.15 — El fin de la llamada llega al servidor Brew cuando el tiempo máximo de llamada corta una transmisión
 
 - **Corrección: una llamada de grupo liberada por el tiempo máximo de llamada mientras una radio seguía hablando quedaba abierta en el servidor Brew.** Cuando el límite de duración de la llamada (`call_timeout_secs`, por defecto 120 s, contado desde el inicio de la llamada incluido el tiempo de espera) vencía en medio de una transmisión, la estación liberaba la llamada en el aire pero no avisaba al servidor Brew de que la transmisión había terminado. El servidor mantenía la llamada otro minuto y mostraba al hablante dos veces cuando la radio volvía a transmitir. Ahora la estación termina la transmisión en el servidor en el mismo momento.

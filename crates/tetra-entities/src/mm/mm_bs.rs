@@ -146,6 +146,9 @@ fn group_report_response_is_complete(len: usize, data: u128) -> bool {
     len == 1 && data == 0
 }
 
+/// SCCH information and distribution on 18th frame (TS 100 392-2 table 16.90): MS SCCH allocation
+/// 0 (4 bits, table 16.89) followed by time slot 1 (2 bits `00`, table 16.36).
+pub const SCCH_MCCH_SLOT_1: u64 = 0b0000_00;
 
 pub struct MmBs {
     config: SharedConfig,
@@ -1514,16 +1517,16 @@ impl MmBs {
         if let Some(ref class) = pdu.class_of_ms {
             tracing::info!("MS {} class_of_ms: {}", issi, class);
         }
-        // Per ETSI EN 300 392-2 clause 16.9.4: if the MS signals clch_needed=true or
-        // common_scch=true, the BS must populate scch_information_and_distribution_on_18th_frame
-        // so the MS knows which timeslots carry SCCH on frame 18.
-        // Without this, MS with scan list active stays in scan mode and blocks PTT.
-        // Value 0x01: 1 SCCH on frame 18, assigned to TS1 (our MCCH/control channel).
-        // Bits: b1-b2 = 01 (1 SCCH), b3-b6 = 0000 (TS2/3/4 not used as SCCH).
+        // A radio that signals "CLCH needed" or "common SCCH" gets the SCCH information and
+        // distribution on 18th frame element (TS 100 392-2 clause 16.10.46, table 16.90): MS SCCH
+        // allocation 0 (table 16.89) and time slot 1 for frame 18 in minimum mode (table 16.36).
+        // This cell runs no common SCCH (SYSINFO N_SCCH = 0), so slot 1, the MCCH, is the only
+        // control channel (clause 23.3.1.2.1.2). Field experience: without the element a radio
+        // with an active scan list stays in scan mode and blocks PTT.
         let scch_info = pdu
             .class_of_ms
             .as_ref()
-            .and_then(|c| if c.clch_needed || c.common_scch { Some(0x01u64) } else { None });
+            .and_then(|c| if c.clch_needed || c.common_scch { Some(SCCH_MCCH_SLOT_1) } else { None });
 
         let _ = self.client_mgr.set_client_class_of_ms(issi, pdu.class_of_ms);
         match ciphering {

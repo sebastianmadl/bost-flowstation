@@ -1751,6 +1751,42 @@ fn test_group_access_refuses_attachment_in_the_location_update_accept() {
     assert!(attached.contains(&9) && !attached.contains(&10));
 }
 
+/// A radio that signals "CLCH needed" and "common SCCH" (class of a Sepura STP8040) is given
+/// MS SCCH allocation 0 and time slot 1 for frame 18 (TS 100 392-2 tables 16.90, 16.89, 16.36),
+/// not time slot 2: the cell has the MCCH on slot 1 and no common SCCH.
+#[test]
+fn test_location_update_accept_points_a_common_scch_radio_at_slot_1() {
+    debug::setup_logging_verbose();
+    const ISSI: u32 = 2320973;
+    let mut test = mm_with_cmce_sink();
+    // multislot, voice, circuit + packet data, CLCH needed, advanced link, authentication,
+    // air interface version 2, common SCCH.
+    let class: u64 = (1 << 22) | (1 << 20) | (1 << 18) | (1 << 17) | (1 << 14) | (1 << 12) | (1 << 9) | (2 << 5) | (1 << 4);
+    let class = tetra_pdus::mm::fields::class_of_ms::ClassOfMs::from_bitbuf(&mut BitBuffer::from_bitstr(&format!("{class:024b}"))).expect("class of MS");
+    assert!(class.clch_needed && class.common_scch);
+    let demand = ULocationUpdateDemand {
+        location_update_type: LocationUpdateType::RoamingLocationUpdating,
+        request_to_append_la: false,
+        cipher_control: false,
+        ciphering_parameters: None,
+        class_of_ms: Some(class),
+        energy_saving_mode: None,
+        la_information: None,
+        ssi: Some(ISSI as u64),
+        address_extension: None,
+        group_identity_location_demand: None,
+        group_report_response: None,
+        authentication_uplink: None,
+        extended_capabilities: None,
+        proprietary: None,
+    };
+    submit_mm_uplink(&mut test, ISSI, |b| demand.to_bitbuf(b).expect("serialize U-LOCATION-UPDATE-DEMAND"));
+    let msgs = test.dump_sinks();
+    let mut sdu = mm_downlink(&msgs, MmPduTypeDl::DLocationUpdateAccept).expect("accept");
+    let accept = DLocationUpdateAccept::from_bitbuf(&mut sdu).expect("parses");
+    assert_eq!(accept.scch_information_and_distribution_on_18th_frame, Some(0));
+}
+
 /// All D-ATTACH/DETACH GROUP IDENTITY PDUs in a batch of captured MLE messages.
 fn all_attach_detach(msgs: &[SapMsg]) -> Vec<DAttachDetachGroupIdentity> {
     msgs.iter()

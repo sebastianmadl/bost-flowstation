@@ -2,6 +2,10 @@
 
 Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), which the dashboard OTA reads and shows the sections after your current version from. Both files carry the same entries.
 
+## v0.8.15_Sepura — Test build: registration accept points Sepura radios at time slot 1
+
+- **Test build for a Sepura STP8040 that kept registering again every 15 to 20 seconds.** A radio that asks for it ("CLCH needed" or "common SCCH" in its class) was told in the registration accept to listen on time slot 2 in frame 18 of minimum mode. It is now told time slot 1, where this station has its control channel (TS 100 392-2 clause 16.10.46, tables 16.89, 16.90 and 16.36). Whether this cures the radio is not confirmed yet.
+
 ## v0.8.15 — Call end reaches the Brew server when the call timeout cuts an over
 
 - **Fix: a group call released by the call timeout while a radio was still talking stayed open on the Brew server.** When the call length limit (`call_timeout_secs`, default 120 s, counted from the start of the call including hang time) ran out in the middle of an over, the station released the call on the air but did not tell the Brew server that the over had ended. The server kept the call for another minute and showed the talker twice when the radio keyed up again. The station now ends the over on the server at the same moment.
