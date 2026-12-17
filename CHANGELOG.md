@@ -4,6 +4,10 @@ Notas para operadores. El dashboard OTA muestra las secciones posteriores a tu v
 
 English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 
+## v0.8.16 — Sin aviso cuando un terminal cambia de estación durante una comprobación de presencia
+
+- **Un terminal que pasa a otra estación mientras una comprobación de presencia hacia él sigue en el aire ya no genera un aviso.** La comprobación sin respuesta se registra ahora como información, así que el bot de Telegram no avisa por ello.
+
 ## v0.8.15 — El fin de la llamada llega al servidor Brew cuando el tiempo máximo de llamada corta una transmisión
 
 - **Corrección: una llamada de grupo liberada por el tiempo máximo de llamada mientras una radio seguía hablando quedaba abierta en el servidor Brew.** Cuando el límite de duración de la llamada (`call_timeout_secs`, por defecto 120 s, contado desde el inicio de la llamada incluido el tiempo de espera) vencía en medio de una transmisión, la estación liberaba la llamada en el aire pero no avisaba al servidor Brew de que la transmisión había terminado. El servidor mantenía la llamada otro minuto y mostraba al hablante dos veces cuando la radio volvía a transmitir. Ahora la estación termina la transmisión en el servidor en el mismo momento.
