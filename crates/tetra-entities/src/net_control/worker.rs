@@ -19,7 +19,7 @@ use crate::{
         commands::{ControlCommand, ControlResponse},
         dgna_report, fleet, fleet_config, metrics,
     },
-    network::transports::NetworkTransport,
+    network::transports::{NetworkError, NetworkTransport},
 };
 
 /// How long to block on transport receive before running a maintenance cycle.
@@ -27,6 +27,12 @@ const POLL_TIMEOUT: Duration = Duration::from_millis(500);
 
 /// How long to wait between reconnection attempts when the transport is down.
 const RECONNECT_DELAY: Duration = Duration::from_secs(15);
+
+enum ControlLink<'a> {
+    Connected,
+    Disconnected,
+    Failed(&'a NetworkError),
+}
 
 pub struct ControlWorker<T: NetworkTransport> {
     dispatchers: HashMap<TetraEntity, CommandDispatcher>,
@@ -106,11 +112,13 @@ impl<T: NetworkTransport> ControlWorker<T> {
 
     fn apply_live(&mut self) {
         let Some(change) = self.live.as_mut().and_then(|l| l.poll()) else { return };
+        // A delayed update check from the old Core must never be delivered to the new one.
+        (self.async_tx, self.async_rx) = std::sync::mpsc::channel();
         if self.connected {
             self.transport.disconnect();
-            self.connected = false;
-            self.set_fleet_link(false);
         }
+        // A rejected login also belongs to the old profile, even without an open socket.
+        self.set_fleet_link(ControlLink::Disconnected);
         self.last_connect_attempt = None;
         match change {
             Some(transport) => {
@@ -139,7 +147,13 @@ impl<T: NetworkTransport> ControlWorker<T> {
 
         loop {
             self.apply_live();
-            if !self.enabled {
+            if !self.enabled || !self.control_allowed() {
+                if self.connected {
+                    self.transport.disconnect();
+                }
+                if self.last_connect_attempt.take().is_some() || self.connected {
+                    self.set_fleet_link(ControlLink::Disconnected);
+                }
                 std::thread::sleep(POLL_TIMEOUT);
                 continue;
             }
@@ -159,8 +173,7 @@ impl<T: NetworkTransport> ControlWorker<T> {
             // Detect fresh disconnection
             if !self.transport.is_connected() && self.connected {
                 tracing::warn!("Control transport disconnected");
-                self.connected = false;
-                self.set_fleet_link(false);
+                self.set_fleet_link(ControlLink::Disconnected);
             }
 
             // Periodically retry connection when disconnected
@@ -182,6 +195,9 @@ impl<T: NetworkTransport> ControlWorker<T> {
         let msgs = self.transport.receive_reliable();
 
         for msg in msgs {
+            if !self.control_allowed() {
+                return;
+            }
             let codec = ControlCodecJson;
             match codec.decode_command(&msg.payload) {
                 Ok(command) => {
@@ -284,7 +300,7 @@ impl<T: NetworkTransport> ControlWorker<T> {
     }
 
     fn send_response(&mut self, response: &ControlResponse) {
-        if !self.connected {
+        if !self.connected || !self.control_allowed() {
             return;
         }
 
@@ -292,8 +308,7 @@ impl<T: NetworkTransport> ControlWorker<T> {
         let payload = codec.encode_response(response);
         if let Err(e) = self.transport.send_reliable(&payload) {
             tracing::warn!("Control transport send failed: {}, will reconnect", e);
-            self.connected = false;
-            self.set_fleet_link(false);
+            self.set_fleet_link(ControlLink::Disconnected);
             self.try_connect();
         }
     }
@@ -304,8 +319,13 @@ impl<T: NetworkTransport> ControlWorker<T> {
     }
 
     /// Record the control link for the dashboard (sidebar field, Server features list).
-    fn set_fleet_link(&mut self, connected: bool) {
+    fn set_fleet_link(&mut self, link: ControlLink<'_>) {
+        let connected = matches!(link, ControlLink::Connected);
+        // A handshake can finish after a live reload or a change of the active Brew peer.
+        let auth_failed = matches!(link, ControlLink::Failed(NetworkError::WebSocketUnauthorized)) && self.control_allowed();
+        self.connected = connected;
         if !connected {
+            self.fleet_offered = false;
             self.hello_announced = None;
             self.last_progress = None;
             self.next_metrics = None;
@@ -313,9 +333,8 @@ impl<T: NetworkTransport> ControlWorker<T> {
         if let Some(shared) = &self.shared {
             let mut state = shared.state_write();
             state.fleet_control.connected = connected;
-            if connected {
-                state.fleet_control.offered = self.fleet_offered;
-            }
+            state.fleet_control.offered = connected && self.fleet_offered;
+            state.fleet_control.auth_failed = auth_failed;
         }
     }
 
@@ -382,6 +401,7 @@ impl<T: NetworkTransport> ControlWorker<T> {
 
     /// Send the metrics report every minute to a server offering Fleet Control while the switch is
     /// on (`metrics-v1`). The first one comes a few seconds after the connect or the switch-on.
+    /// A delayed worker sends one current report and schedules the next from now.
     fn report_metrics(&mut self, now: Instant) {
         if !self.connected || !self.fleet_offered || !self.fleet_enabled() {
             self.next_metrics = None;
@@ -415,13 +435,35 @@ impl<T: NetworkTransport> ControlWorker<T> {
         self.send_response(&fleet::update_progress(&p));
     }
 
+    /// Only send a Brew login after this particular Core offered Fleet Control over TLS.
+    /// During a live network change Brew may still be finishing a call on the previous Core.
+    fn control_allowed(&self) -> bool {
+        if self.live.as_ref().is_some_and(|link| !link.is_current()) {
+            return false;
+        }
+        let Some(shared) = &self.shared else { return true };
+        let cfg = shared.config();
+        let Some(c) = cfg.control.as_ref().filter(|c| c.automatic) else { return true };
+        let state = shared.state_read();
+        state.brew_link_up && c.matches_brew_peer(state.brew_fleet_peer.as_ref())
+    }
+
     fn try_connect(&mut self) {
+        if !self.control_allowed() {
+            return;
+        }
         self.last_connect_attempt = Some(Instant::now());
         match self.transport.connect() {
             Ok(()) => {
                 tracing::info!("Control transport connected");
-                self.connected = true;
                 self.fleet_offered = fleet::offered(self.transport.server_brew_extensions());
+                let automatic = self.shared.as_ref().is_some_and(|s| s.config().control.as_ref().is_some_and(|c| c.automatic));
+                if !self.control_allowed() || (automatic && !self.fleet_offered) {
+                    self.transport.disconnect();
+                    self.set_fleet_link(ControlLink::Disconnected);
+                    tracing::warn!("Control suspended: the link changed or the selected Core does not offer Fleet Control");
+                    return;
+                }
                 self.dgna_offered = dgna_report::offered(self.transport.server_brew_extensions());
                 self.dgna_snapshot_sent = false;
                 if self.fleet_offered {
@@ -430,11 +472,11 @@ impl<T: NetworkTransport> ControlWorker<T> {
                 self.hello_announced = None;
                 // The hello goes out from the run loop (`announce_switch_change`), not from here:
                 // a failed send reconnects through this function.
-                self.set_fleet_link(true);
+                self.set_fleet_link(ControlLink::Connected);
             }
             Err(e) => {
                 tracing::warn!("Control transport connection failed: {}, will retry in {:?}", e, RECONNECT_DELAY);
-                self.connected = false;
+                self.set_fleet_link(ControlLink::Failed(&e));
             }
         }
     }
@@ -582,6 +624,70 @@ mod tests {
     }
 
     #[test]
+    fn control_authentication_failure_is_scoped_to_the_current_attempt_and_profile() {
+        let base = include_str!("../../../../example_config/config.toml");
+        let text = format!("{base}\n[command]\nhost = \"one.example\"\nport = 443\nuse_tls = true\nfleet_control = true\n");
+        let cfg = tetra_config::bluestation::from_toml_str(&text).unwrap();
+        let shared = SharedConfig::from_parts(cfg, None);
+        let live = crate::live_link::LiveLink::new(
+            shared.clone(),
+            |c| tetra_config::bluestation::debug_with_secrets(&c.control),
+            Box::new(|c| c.control.as_ref().map(|_| MockTransport::new())),
+        );
+        let mut worker = ControlWorker::new(HashMap::new(), MockTransport::new().with_brew_extensions(&[fleet::EXT_FLEET_CONTROL]))
+            .with_shared(shared.clone())
+            .with_live(live, true);
+        let unauthorized = NetworkError::WebSocketUnauthorized;
+        let rejected = || ControlLink::Failed(&unauthorized);
+        worker.set_fleet_link(rejected());
+        let fc = shared.state_read().fleet_control.clone();
+        assert!(fc.auth_failed && !fc.connected && !fc.offered && fc.enabled);
+        worker.set_fleet_link(ControlLink::Failed(&NetworkError::ConnectionFailed("HTTP 401 in unrelated text".into())));
+        assert!(!shared.state_read().fleet_control.auth_failed);
+        worker.set_fleet_link(rejected());
+        worker.try_connect();
+        let fc = shared.state_read().fleet_control.clone();
+        assert!(fc.connected && fc.offered && !fc.auth_failed);
+
+        worker.transport.disconnect();
+        worker.set_fleet_link(rejected());
+        assert!(shared.state_read().fleet_control.auth_failed);
+        let mut next = (*shared.config()).clone();
+        next.control.as_mut().unwrap().host = "two.example".into();
+        shared.replace_config(next).unwrap();
+        worker.apply_live();
+        assert!(!shared.state_read().fleet_control.auth_failed, "changing a disconnected profile clears its rejection");
+        let mut removed = (*shared.config()).clone();
+        removed.control = None;
+        shared.replace_config(removed).unwrap();
+        worker.set_fleet_link(rejected());
+        assert!(!shared.state_read().fleet_control.auth_failed, "a late response from the old profile is ignored");
+    }
+
+    #[test]
+    fn automatic_control_requires_matching_brew_and_control_offers() {
+        let base = include_str!("../../../../example_config/config.toml");
+        let text = format!("{base}\n[brew]\nhost = \"one.example\"\nport = 8443\ntls = true\nusername = 1000001\npassword = \"test\"\n[command]\nautomatic = true\nfleet_control = true\n");
+        let cfg = tetra_config::bluestation::from_toml_str(&text).unwrap();
+        let shared = SharedConfig::from_parts(cfg, None);
+        let mut worker = ControlWorker::new(HashMap::new(), MockTransport::new().with_brew_extensions(&[fleet::EXT_FLEET_CONTROL])).with_shared(shared.clone());
+        worker.try_connect();
+        assert!(!worker.connected);
+        shared.state_write().brew_link_up = true;
+        shared.state_write().brew_fleet_peer = Some(("previous.example".into(), 8443, "1000001".into()));
+        worker.try_connect();
+        assert!(!worker.connected);
+        shared.state_write().brew_fleet_peer = Some(("one.example".into(), 8443, "1000001".into()));
+        let mut incompatible = ControlWorker::new(HashMap::new(), MockTransport::new()).with_shared(shared.clone());
+        incompatible.try_connect();
+        assert!(!incompatible.connected);
+        worker.try_connect();
+        assert!(worker.connected && worker.fleet_enabled());
+        shared.state_write().brew_fleet_peer = None;
+        assert!(!worker.control_allowed());
+    }
+
+    #[test]
     fn no_hello_to_a_server_without_fleet_control() {
         // Older servers never see the new messages: nothing is sent unless `fleet-control` is offered.
         let shared = station(true);
@@ -591,6 +697,20 @@ mod tests {
         assert!(worker.transport.sent_payloads().is_empty());
         let fc = shared.state_read().fleet_control.clone();
         assert!(fc.connected && !fc.offered && fc.enabled);
+    }
+
+    #[test]
+    fn disconnect_clears_the_control_offer_but_preserves_consent() {
+        let shared = station(true);
+        let mut worker = ControlWorker::new(HashMap::new(), MockTransport::new().with_brew_extensions(&[fleet::EXT_FLEET_CONTROL])).with_shared(shared.clone());
+        worker.try_connect();
+        assert!(shared.state_read().fleet_control.offered);
+        worker.transport.disconnect();
+        worker.set_fleet_link(ControlLink::Disconnected);
+        let state = shared.state_read();
+        assert!(!state.fleet_control.connected);
+        assert!(!state.fleet_control.offered);
+        assert!(state.fleet_control.enabled);
     }
 
     #[test]
@@ -700,6 +820,8 @@ mod tests {
         assert_eq!(metrics_sent(&worker), 1);
         worker.report_metrics(t0 + Duration::from_secs(60));
         assert_eq!(metrics_sent(&worker), 1);
+        worker.report_metrics(t0 + Duration::from_secs(84));
+        assert_eq!(metrics_sent(&worker), 1);
         worker.report_metrics(t0 + Duration::from_secs(85)); // then every 60 s
         assert_eq!(metrics_sent(&worker), 2);
         let last = sent(&worker).into_iter().rev().find(|r| matches!(r, ControlResponse::FleetMetrics { .. })).unwrap();
@@ -707,6 +829,31 @@ mod tests {
         shared.state_write().fleet_control.enabled = false;
         worker.report_metrics(t0 + Duration::from_secs(200));
         assert_eq!(metrics_sent(&worker), 2, "switch off again: no more metrics");
+    }
+
+    #[test]
+    fn metrics_skip_missed_reports_and_start_a_new_window_on_reconnect() {
+        let mut worker = ControlWorker::new(
+            HashMap::new(),
+            MockTransport::new().with_brew_extensions(&[fleet::EXT_FLEET_CONTROL]),
+        )
+        .with_shared(station(true));
+        worker.metrics_source = fake_metrics;
+        worker.try_connect();
+        let start = Instant::now();
+        let at = |s| start + Duration::from_secs(s);
+        for s in [0, 5, 68, 68, 69, 72] {
+            worker.report_metrics(at(s));
+        }
+        assert_eq!(metrics_sent(&worker), 2);
+        worker.transport.disconnect();
+        worker.set_fleet_link(ControlLink::Disconnected);
+        worker.try_connect();
+        worker.report_metrics(at(73));
+        worker.report_metrics(at(77));
+        assert_eq!(metrics_sent(&worker), 2);
+        worker.report_metrics(at(78));
+        assert_eq!(metrics_sent(&worker), 3);
     }
 
     #[test]

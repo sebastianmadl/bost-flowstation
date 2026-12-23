@@ -1,5 +1,21 @@
 # Optional native telemetry reports
 
+## Choosing a mode
+
+Open **Infrastructure → Telemetry**. Changes take effect when you save.
+
+- **Off** stops the telemetry connection and keeps saved manual settings.
+  An absent `[telemetry]` section also leaves the link off.
+- **Manual** uses the receiver and the credentials entered on the page.
+  Existing configurations with a host and port keep their previous behaviour.
+
+No receiver is built into the station. A configuration that says
+`automatic = true` in `[telemetry]` is accepted and connects nowhere; the
+manual values stay on file and are used again when Manual is selected.
+Selecting Off sets `enabled = false`.
+
+## Manual receiver
+
 The existing `[telemetry]` link sends JSON events in WebSocket binary messages
 using `bluestation-telemetry-v2`. Enable each extension only if the receiver
 supports it. These options work independently and default to `false`.

@@ -27,7 +27,7 @@ use super::sec_recovery::{CfgRecoveryDto, apply_recovery_patch};
 use super::sec_security::{CfgSecurityDto, apply_security_patch};
 use super::sec_snom_notify::{CfgSnomNotifyDto, apply_snom_notify_patch};
 use super::sec_telegram::{CfgTelegramDto, apply_telegram_patch};
-use super::sec_telemetry::{CfgTelemetryDto, apply_telemetry_patch};
+use super::sec_telemetry::{TelemetrySection, apply_telemetry_patch};
 use super::sec_tpg2200_action::{CfgTpg2200ActionDto, apply_tpg2200_action_patch};
 use super::sec_wx::{CfgWxServiceDto, apply_wx_service_patch};
 use super::{PhyIoDto, phy_dto_to_cfg};
@@ -191,7 +191,7 @@ pub fn from_toml_str(toml_str: &str) -> Result<StackConfig, Box<dyn std::error::
     }
 
     // Optional telemetry section
-    if let Some(ref telemetry) = root.telemetry
+    if let Some(TelemetrySection::Manual(ref telemetry)) = root.telemetry
         && !telemetry.extra.is_empty()
     {
         return Err(format!("Unrecognized fields in telemetry config: {:?}", sorted_keys(&telemetry.extra)).into());
@@ -319,15 +319,19 @@ pub fn from_toml_str(toml_str: &str) -> Result<StackConfig, Box<dyn std::error::
     // Both sections are checked even when switched off (`enabled = false`), so a saved but
     // unused setting cannot hide an error until it is switched on.
     if let Some(telemetry) = root.telemetry {
-        let enabled = telemetry.enabled;
-        let t = apply_telemetry_patch(telemetry)?;
-        cfg.telemetry = enabled.then_some(t);
+        let (enabled, automatic, manual) = match telemetry {
+            TelemetrySection::Switch(s) => (s.enabled, s.automatic, None),
+            TelemetrySection::Manual(t) => (t.enabled, t.automatic, Some(apply_telemetry_patch(t)?)),
+        };
+        // Automatic mode never falls back to a saved manual receiver, and the station has no
+        // receiver of its own built in: the link stays down.
+        if enabled && !automatic {
+            cfg.telemetry = Some(manual.ok_or("telemetry: manual mode requires a host and port")?);
+        }
     }
 
     if let Some(command) = root.command {
-        let enabled = command.enabled;
-        let c = apply_control_patch(command)?;
-        cfg.control = enabled.then_some(c);
+        cfg.control = apply_control_patch(command, &cfg)?;
     }
 
     if let Some(telegram) = root.telegram_alerts {
@@ -436,7 +440,7 @@ struct TomlConfigRoot {
     tpg2200_action: Option<CfgTpg2200ActionDto>,
     snom_notify: Option<CfgSnomNotifyDto>,
     dashboard: Option<CfgDashboardDto>,
-    telemetry: Option<CfgTelemetryDto>,
+    telemetry: Option<TelemetrySection>,
     command: Option<CfgControlDto>,
     security: Option<CfgSecurityDto>,
     #[serde(rename = "wx_service")]
@@ -912,6 +916,38 @@ main_carrier_number = 1586
     }
 
     #[test]
+    fn automatic_control_uses_only_the_primary_cores_tls_login() {
+        let network = |name: &str, mnc: u16, port: u16, user: u32| {
+            format!("\n[networks.{name}]\nmcc = 901\nmnc = {mnc}\n[networks.{name}.brew]\nhost = \"{name}.example\"\nport = {port}\ntls = true\nusername = {user}\npassword = \"{name}-secret\"\n")
+        };
+        let base = format!("network = \"second\"\n{}{}{}", minimal_toml(""), network("first", 1, 443, 1000001), network("second", 2, 8443, 1000002));
+        let manual = "host = \"manual.example\"\nport = 444\nuse_tls = true\nca_cert = \"manual.der\"\nusername = \"manual\"\npassword = \"manual-secret\"";
+        let auto = format!("{base}\n[command]\nautomatic = true\nfleet_control = true\n{manual}");
+        let c = from_toml_str(&auto).unwrap().control.unwrap();
+        assert_eq!((&*c.host, c.port), ("second.example", 8443));
+        assert!(c.fleet_control && c.automatic && c.use_tls && c.ca_cert.is_none());
+        assert!(!format!("{c:?}").contains("second-secret"));
+        assert_eq!(c.credentials.unwrap().1.as_ref(), "second-secret");
+        let switched = auto.replace("network = \"second\"", "network = \"first\"");
+        let c = from_toml_str(&switched).unwrap().control.unwrap();
+        assert_eq!((c.host.as_str(), c.port, c.credentials.unwrap().0), ("first.example", 443, "1000001".to_string()));
+        for bad in [
+            auto.replacen("tls = true", "tls = false", 2),
+            auto.replace("second-secret", ""),
+            auto.replace("second.example", "wss://bad.example"),
+            auto.replace("port = 8443", "port = 0"),
+            auto.replace("1000002", "0"),
+            auto.replace("automatic = true", "automatic = true\nenabled = false"),
+            minimal_toml("") + "\n[command]\nautomatic = true\n",
+        ] {
+            assert!(from_toml_str(&bad).unwrap().control.is_none());
+        }
+        for bad in ["automatic = \"true\"", "automatic = true\npassword = \"orphan\"", "automatic = true\nhost = \"incomplete\""] {
+            assert!(from_toml_str(&format!("{base}\n[command]\n{bad}")).is_err());
+        }
+    }
+
+    #[test]
     fn telemetry_and_command_sections_can_be_switched_off() {
         let on = minimal_toml("")
             + "\n[telemetry]\nhost = \"t.example\"\nport = 443\nuse_tls = true\n\n[command]\nhost = \"c.example\"\nport = 443\n";
@@ -927,6 +963,44 @@ main_carrier_number = 1586
         // A switched-off section is still checked.
         let bad = minimal_toml("") + "\n[telemetry]\nenabled = false\nhost = \"t\"\nport = 443\nusername = \"u\"\n";
         assert!(from_toml_str(&bad).is_err());
+    }
+
+    /// A complete Brew login over TLS, as automatic mode would need it.
+    fn brew_login(host: &str) -> String {
+        format!("\n[brew]\nhost = \"{host}\"\nport = 9000\ntls = true\nusername = 100000101\npassword = \"brew-test-secret\"\n")
+    }
+
+    #[test]
+    fn no_telemetry_receiver_is_built_in() {
+        // Whatever Brew server the station logs in to (the last one is the host an upstream build
+        // once had wired in), the configuration alone never yields a telemetry receiver.
+        for host in ["brew.example", "core.tetrapack.online", "core.hamtetra.pt"] {
+            let base = minimal_toml("") + &brew_login(host);
+            assert!(from_toml_str(&base).unwrap().telemetry.is_none(), "{host}");
+            for section in ["automatic = true\n", "enabled = true\nautomatic = true\n"] {
+                let cfg = from_toml_str(&format!("{base}\n[telemetry]\n{section}")).unwrap();
+                assert!(cfg.telemetry.is_none(), "{host}: {section}");
+            }
+        }
+    }
+
+    #[test]
+    fn telemetry_modes_keep_the_manual_receiver_apart() {
+        let base = minimal_toml("") + &brew_login("brew.example") + "\n[telemetry]\n";
+        let manual = "host = 'other.example'\nport = 443\nuse_tls = true\n";
+        assert!(from_toml_str(&(base.clone() + "enabled = false\n")).unwrap().telemetry.is_none());
+        // Manual mode needs a receiver.
+        assert!(from_toml_str(&(base.clone() + "enabled = true\n")).is_err());
+        let custom = from_toml_str(&(base.clone() + manual)).unwrap().telemetry.unwrap();
+        assert_eq!(custom.host, "other.example");
+        // The Brew login is never copied to a manual receiver.
+        assert!(custom.credentials.is_none());
+        // Automatic mode keeps the manual values on file but does not connect to them; the
+        // retained values are still checked.
+        assert!(from_toml_str(&(base.clone() + "automatic = true\n" + manual)).unwrap().telemetry.is_none());
+        assert!(from_toml_str(&(base.clone() + "automatic = true\nhost = 'other.example'\n")).is_err());
+        assert!(from_toml_str(&(base.clone() + "automatic = 'yes'\n")).is_err());
+        assert!(from_toml_str(&(base + "automatic = true\nunknown = 1\n")).is_err());
     }
 
     #[test]

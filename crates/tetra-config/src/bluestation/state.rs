@@ -720,10 +720,12 @@ pub struct AirChange {
 pub struct FleetControlState {
     /// The local switch (`[command] fleet_control`); the dashboard changes it at run time.
     pub enabled: bool,
-    /// The control server offered `fleet-control` (`X-Brew-Extensions`) on its last connect.
+    /// The current control connection offers `fleet-control` (`X-Brew-Extensions`).
     pub offered: bool,
     /// The control channel is connected now.
     pub connected: bool,
+    /// The most recent control WebSocket handshake for this profile returned HTTP 401.
+    pub auth_failed: bool,
 }
 
 /// Mutable, stack-editable state (mutex-protected).
@@ -737,6 +739,8 @@ pub struct StackState {
     /// Brew extensions (`X-Brew-Extensions`) the server offered on the last connect, for the
     /// dashboard's Roaming page.
     pub brew_server_extensions: Vec<String>,
+    /// Address and login of the live TLS Brew peer offering Fleet Control. No password.
+    pub brew_fleet_peer: Option<(String, u16, String)>,
     /// Fleet Control: the local switch and what the control channel reports.
     pub fleet_control: FleetControlState,
     /// The Brew server's cell directory as last received (`None` until one arrives on this
@@ -1010,6 +1014,7 @@ impl Default for StackState {
             network_connected: false,
             brew_link_up: false,
             brew_server_extensions: Vec::new(),
+            brew_fleet_peer: None,
             fleet_control: FleetControlState::default(),
             brew_cell_directory: None,
             brew_group_access: BTreeMap::new(),

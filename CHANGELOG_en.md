@@ -2,6 +2,20 @@
 
 Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), which the dashboard OTA reads and shows the sections after your current version from. Both files carry the same entries.
 
+## v0.8.17 — Radio and multi-cell fixes, Fleet Control can follow the Brew login, European Portuguese (from upstream)
+
+- **Fix: after a frequency correction (ppm) or a carrier change applied without a restart, the cell stopped transmitting until the next restart.** The receive path was rebuilt for the new frequency and started with a fresh clock, so the station took its whole uptime for lost samples and the transmitter waited for timeslots far in the future. Present since v0.6.9 (live configuration). The clock is now kept across the retune. It affected any station where the ppm value or the carrier was changed in the dashboard and applied without a restart, for example after entering the ppm value that comes with a µCell board.
+- **Fleet Control** keeps the automatic or manual channel when saving other Infrastructure settings. If validation or writing fails, the previous consent stays in place. The dashboard distinguishes local consent, rejected logins and actual control channel availability. Disconnecting clears the control channel’s offer. The station checks for calls across all cells even without a local dashboard.
+- **Brew and multi-cell stations.** Linked cells receive group access changes. Switching servers works while the previous server is unreachable. Retries respect the network loss delay. Queued SDS texts are never forwarded to another account or server. Cells on the same network share emergency status renewals.
+- **Radio.** The station checks the usable SDR bandwidth and FFT size before startup. Retuning preserves the receive clock and handles device errors. Fixes cover the RSSI reference after gain changes, hyperframe rollover and Pluto direct mode startup.
+- **Dashboard and tests.** Settings are saved before being applied and write errors are reported. This update completes the French labels, fixes I/Q limits, improves macOS compatibility and checks telemetry sends in integration tests.
+- **Pluto SDR (direct mode)** now starts reliably. The station could hang at start-up with a Pluto: it waited for a received timestamp before transmitting, but the Pluto only streams reception while it is transmitting, so it never got going. The transmitter is now primed at start-up to break that deadlock. SDRs that report hardware time (B210 and others) are unaffected.
+- **Fleet Control** metrics keep their one-minute interval. To limit work on the station, it reads only the start of the CPU statistics file and scans for the temperature sensor at most once a minute. The telemetry ping keeps its 2-second interval.
+- **Infrastructure → Fleet Control** can follow the primary Brew Core over TLS or use a manual connection. The dialog starts on Manual, and an empty password there takes the Brew password as before. Remote management stays off until you enable it. When editing a Brew login, re-enter the password if the server, port, TLS setting or username changes.
+- The dashboard now has a complete European Portuguese translation, including the telemetry and Fleet Control settings.
+- **Infrastructure → Telemetry** now has a mode selector, Manual or Off. Off keeps the saved manual settings. A station without telemetry configured stays off.
+- **No telemetry server is built into the station.** The upstream beta offered an automatic telemetry mode that sent station data to one particular server written into the code. That mode is not part of this version: the station sends telemetry only to the receiver you enter yourself. A config file that already says `automatic = true` in `[telemetry]` still loads and connects nowhere.
+
 ## v0.8.16 — No warning when a radio changes station during a presence check
 
 - **A radio that moves to another station while a presence check to it is still on air no longer raises a warning.** The unanswered check is now logged as information, so the Telegram bot stays quiet about it.

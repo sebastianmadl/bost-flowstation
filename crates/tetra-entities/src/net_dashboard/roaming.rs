@@ -229,9 +229,31 @@ fn apply_reregister(table: &mut Table, list: &JsonValue) -> Result<(), String> {
     Ok(())
 }
 
+/// Include secondary links: any of them may later become the automatic control peer.
+pub(crate) fn brew_links(root: &Table) -> impl Iterator<Item = (Option<&str>, &Table)> {
+    let classic = root.get("brew").and_then(TomlValue::as_table).map(|b| (None, b));
+    let networks = root.get("networks").and_then(TomlValue::as_table).into_iter().flatten();
+    classic.into_iter().chain(networks.filter_map(|(name, network)| {
+        Some((Some(name.as_str()), network.get("brew")?.as_table()?))
+    }))
+}
+
+/// Never carry a hidden Brew password to a new login. Automatic control uses
+/// Basic over TLS, even if the primary Brew session itself uses Digest.
+pub(crate) fn check_brew_destination(saved: &Table, next: &Table) -> Result<(), String> {
+    let port = |b: &Table| b.get("port").and_then(TomlValue::as_integer).unwrap_or(443);
+    let tls = |b: &Table| b.get("tls").and_then(TomlValue::as_bool).unwrap_or(false);
+    if saved.get("host") != next.get("host") || port(saved) != port(next)
+        || tls(saved) != tls(next) || saved.get("username") != next.get("username")
+    {
+        return Err("brew.password: re-enter the password after changing the server, port, TLS or username".into());
+    }
+    Ok(())
+}
+
 /// A network's own Brew server from the page (`"brew": {"host", "port", "tls", "username",
 /// "password"}`) as `[networks.<name>.brew]`. Keys the page does not edit stay as they are; an
-/// empty password keeps the saved one.
+/// empty password keeps the saved one for an unchanged destination.
 fn apply_network_brew(entry: &mut Table, b: &JsonValue, name: &str) -> Result<(), String> {
     if entry.contains_key("via") {
         return Err(format!("networks.{name}: give either its own Brew server or via, not both"));
@@ -241,7 +263,7 @@ fn apply_network_brew(entry: &mut Table, b: &JsonValue, name: &str) -> Result<()
 
 /// A Brew link (`{"host", "port", "tls", "username", "password"}`) as the `brew` table of `entry`
 /// (a network entry, or the root for the classic `[brew]`). Keys not given here stay as they are;
-/// an empty password keeps the saved one. `what` names it in errors.
+/// an empty password keeps the saved one for the same login. `what` names it in errors.
 pub(crate) fn apply_brew_link(entry: &mut Table, b: &JsonValue, what: &str) -> Result<(), String> {
     let what = what.to_string();
     let obj = b.as_object().ok_or_else(|| format!("{what} must be an object"))?;
@@ -260,16 +282,20 @@ pub(crate) fn apply_brew_link(entry: &mut Table, b: &JsonValue, what: &str) -> R
     let username = int_in(obj.get("username").unwrap_or(&JsonValue::Null), &format!("{what}.username"), 0, u32::MAX as i64)?;
     let password = obj.get("password").and_then(|v| v.as_str()).unwrap_or_default();
     let brew = table_mut(entry, "brew")?;
-    if password.is_empty() && !brew.get("password").is_some_and(|p| p.is_str()) {
-        return Err(format!("{what}.password is required"));
-    }
-    brew.insert("host".into(), TomlValue::String(host.to_string()));
-    brew.insert("port".into(), TomlValue::Integer(port));
-    brew.insert("tls".into(), TomlValue::Boolean(tls));
-    brew.insert("username".into(), TomlValue::Integer(username));
-    if !password.is_empty() {
+    let mut next = Table::new();
+    next.insert("host".into(), TomlValue::String(host.to_string()));
+    next.insert("port".into(), TomlValue::Integer(port));
+    next.insert("tls".into(), TomlValue::Boolean(tls));
+    next.insert("username".into(), TomlValue::Integer(username));
+    if password.is_empty() {
+        if !brew.get("password").is_some_and(|p| p.is_str()) {
+            return Err(format!("{what}.password is required"));
+        }
+        check_brew_destination(brew, &next)?;
+    } else {
         brew.insert("password".into(), TomlValue::String(password.to_string()));
     }
+    brew.extend(next);
     Ok(())
 }
 
@@ -425,6 +451,7 @@ fn link_section_json(table: &Table, key: &str) -> JsonValue {
     let f = |k: &str| t.get(k).and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64)));
     let mut out = json!({
         "enabled": t.get("enabled").and_then(|v| v.as_bool()).unwrap_or(true),
+        "automatic": t.get("automatic").and_then(TomlValue::as_bool).unwrap_or(false),
         "host": s("host"),
         "port": t.get("port").and_then(|v| v.as_integer()),
         "use_tls": t.get("use_tls").and_then(|v| v.as_bool()).unwrap_or(false),
@@ -445,14 +472,51 @@ fn link_section_json(table: &Table, key: &str) -> JsonValue {
 /// "latitude": x, "longitude": x` (both or neither). `"ca_cert": s` sets the CA certificate file
 /// (an absolute path to a readable DER or PEM certificate, needs TLS); empty removes it, missing
 /// keeps it (older pages and scripts). An empty password keeps the saved one, an empty username
-/// removes the login. Off with nothing filled in removes the section; off with values keeps them
-/// with `enabled = false`.
+/// removes the login. Mode-only requests leave the saved manual endpoint intact.
+/// Only a full manual request can change it. Legacy forms still send the host directly.
 pub(crate) fn apply_link_section(table: &mut Table, key: &str, v: &JsonValue) -> Result<(), String> {
     let obj = v.as_object().ok_or_else(|| format!("{key} must be an object"))?;
     let enabled = match obj.get("enabled") {
         None | Some(JsonValue::Null) => true,
         Some(v) => v.as_bool().ok_or_else(|| format!("{key}.enabled must be true or false"))?,
     };
+    if key == "command" {
+        let automatic = obj.get("automatic").map(|v| v.as_bool().ok_or("command.automatic must be true or false")).transpose()?.unwrap_or(false);
+        if automatic || (!enabled && !obj.contains_key("host")) {
+            if obj.keys().any(|k| !matches!(k.as_str(), "enabled" | "automatic")) {
+                return Err("command: mode changes cannot override manual settings".into());
+            }
+            if enabled {
+                let section = table_mut(table, key)?;
+                section.remove("enabled");
+                section.insert("automatic".into(), TomlValue::Boolean(true));
+            } else if let Some(section) = table.get_mut(key).and_then(|v| v.as_table_mut()) {
+                section.insert("enabled".into(), TomlValue::Boolean(false));
+                section.remove("fleet_control");
+            }
+            return Ok(());
+        }
+    }
+    if key == "telemetry" {
+        let automatic = match obj.get("automatic") {
+            None => false,
+            Some(v) => v.as_bool().ok_or("telemetry.automatic must be true or false")?,
+        };
+        // The station has no telemetry receiver built in, so there is nothing automatic mode
+        // could connect to. A file that already says `automatic = true` stays as it is.
+        if automatic && enabled {
+            return Err("telemetry: automatic mode is not available, enter the receiver (Manual)".into());
+        }
+        if automatic || (!enabled && !obj.contains_key("host")) {
+            if obj.keys().any(|k| !matches!(k.as_str(), "enabled" | "automatic")) {
+                return Err("telemetry: mode changes cannot override manual settings".into());
+            }
+            let section = table_mut(table, key)?;
+            section.remove("automatic");
+            section.insert("enabled".into(), TomlValue::Boolean(false));
+            return Ok(());
+        }
+    }
     let text = |k: &str| obj.get(k).and_then(|v| v.as_str()).map(str::trim).unwrap_or_default().to_string();
     let host = text("host");
     if host.contains(char::is_whitespace) {
@@ -485,6 +549,26 @@ pub(crate) fn apply_link_section(table: &mut Table, key: &str, v: &JsonValue) ->
     let password = obj.get("password").and_then(|v| v.as_str()).unwrap_or_default().to_string();
 
     let section = table_mut(table, key)?;
+    if key == "command" {
+        // A saved secret belongs only to its original manual destination and trust settings.
+        if !username.is_empty() && password.is_empty() && section.contains_key("password") {
+            let saved = |k: &str| section.get(k).and_then(|v| v.as_str()).unwrap_or_default();
+            if saved("host") != host || saved("username") != username
+                || section.get("port").and_then(|v| v.as_integer()) != Some(port)
+                || section.get("use_tls").and_then(|v| v.as_bool()).unwrap_or(false) != use_tls
+                || ca_cert.as_deref().is_some_and(|p| p != saved("ca_cert"))
+            {
+                return Err("command.password: enter a password for this manual destination".into());
+            }
+        }
+        section.remove("automatic");
+        if !enabled {
+            section.remove("fleet_control");
+        }
+    }
+    if key == "telemetry" {
+        section.remove("automatic");
+    }
     if enabled {
         section.remove("enabled");
     } else {
@@ -790,6 +874,13 @@ pub fn apply_roaming(original: &str, body: &JsonValue) -> Result<String, String>
     collapse_single_network(&mut table);
     let text = super::profiles::render_keeping_comments(original, &table)?;
     let mut cfg = parsing::from_toml_str(&text).map_err(|e| format!("resulting config does not parse: {e}"))?;
+    // Refuse an unavailable new selection, but keep a previously chosen mode
+    // suspended when the operator changes to an incompatible network.
+    if obj.get("command").is_some_and(|cmd| {
+        cmd.get("automatic").and_then(|v| v.as_bool()) == Some(true) && cmd.get("enabled").and_then(|v| v.as_bool()) != Some(false)
+    }) && cfg.control.is_none() {
+        return Err("command: automatic mode needs a primary Brew login with TLS".into());
+    }
     cfg.validate().map_err(|e| format!("resulting config is invalid: {e}"))?;
     // What the cells will broadcast: own list plus siblings must still fit and stay unique.
     cfg.add_sibling_neighbours();
@@ -1353,10 +1444,15 @@ main_carrier = 1525
         let v = roaming_json(f.str(), None).unwrap();
         assert_eq!(v["networks"].as_array().unwrap().iter().find(|n| n["name"] == "lab").unwrap()["mode"], "core");
 
-        // Changed again with an empty password: the saved one stays.
-        let again = json!({"networks": [{"name": "lab", "mcc": 901, "mnc": 1234, "brew": {"host": "core2.example.org", "port": 3000, "tls": false, "username": 1000002, "password": ""}}]});
+        // The saved login stays with this network's destination.
+        let mut again = json!({"networks": [{"name": "lab", "mcc": 901, "mnc": 1234, "brew": brew}]});
+        again["networks"][0]["brew"]["password"] = json!("");
+        assert!(apply_roaming(&text, &again).unwrap().contains("password = \"pw\""));
+        again["networks"][0]["brew"]["host"] = json!("core2.example.org");
+        assert!(apply_roaming(&text, &again).unwrap_err().contains("brew.password"));
+        again["networks"][0]["brew"]["password"] = json!("pw2");
         let text = apply_roaming(&text, &again).unwrap();
-        assert!(text.contains("core2.example.org") && text.contains("password = \"pw\""), "{text}");
+        assert!(text.contains("core2.example.org") && text.contains("password = \"pw2\""), "{text}");
 
         for bad in [
             json!({"networks": [{"name": "lab", "mcc": 901, "mnc": 1234, "via": "home", "brew": brew}]}),
@@ -1430,6 +1526,56 @@ main_carrier = 1525
     }
 
     #[test]
+    fn automatic_control_and_telemetry_modes_do_not_touch_each_other() {
+        let base = BASE.replace("tls = false", "tls = true");
+        let auto = json!({"enabled": true, "automatic": true});
+        let manual = json!({"enabled": true, "automatic": false, "host": "manual.example", "port": 9443, "use_tls": true});
+        let both = apply_roaming(&base, &json!({"telemetry": manual, "command": auto})).unwrap();
+        let cfg = parsing::from_toml_str(&both).unwrap();
+        let control = cfg.control.unwrap();
+        assert!(control.automatic && !control.fleet_control && control.use_tls);
+        assert_eq!(control.port, 3000);
+        assert_eq!(cfg.telemetry.unwrap().host, "manual.example");
+        let table: Table = toml::from_str(&both).unwrap();
+        let section = table["command"].as_table().unwrap();
+        assert_eq!(section.len(), 1);
+        assert_eq!(section["automatic"].as_bool(), Some(true));
+        let only_control = apply_roaming(&both, &json!({"telemetry": {"enabled": false}})).unwrap();
+        let cfg = parsing::from_toml_str(&only_control).unwrap();
+        assert!(cfg.control.unwrap().automatic && cfg.telemetry.is_none());
+        let only_telemetry = apply_roaming(&both, &json!({"command": {"enabled": false, "automatic": true}})).unwrap();
+        let cfg = parsing::from_toml_str(&only_telemetry).unwrap();
+        assert!(cfg.control.is_none());
+        assert_eq!(cfg.telemetry.unwrap().host, "manual.example");
+    }
+
+    #[test]
+    fn automatic_command_preserves_manual_settings_and_never_uses_them_as_fallback() {
+        let base = BASE.replace("tls = false", "tls = true");
+        let manual = json!({"command":{"enabled":true,"host":"manual.example","port":9443,"username":"u","password":"manual-secret"}});
+        let auto = json!({"command":{"enabled":true,"automatic":true}});
+        let original = apply_roaming(&base, &manual).unwrap();
+        let text = apply_roaming(&original, &auto).unwrap();
+        let c = parsing::from_toml_str(&text).unwrap().control.unwrap();
+        assert_eq!((c.host.as_str(), c.port, c.use_tls), ("brew.example", 3000, true));
+        assert!(c.automatic && !c.fleet_control);
+        let s = roaming_json(write(&text).str(), None).unwrap();
+        assert_eq!(s["command"]["automatic"], true);
+        assert_eq!(s["command"]["host"], "manual.example");
+        assert!(!s.to_string().contains("manual-secret"));
+        let off = apply_roaming(&text, &json!({"command":{"enabled":false}})).unwrap();
+        assert!(parsing::from_toml_str(&off).unwrap().control.is_none());
+        let mut back = manual;
+        back["command"]["password"] = json!("");
+        let back = apply_roaming(&off, &back).unwrap();
+        let c = parsing::from_toml_str(&back).unwrap().control.unwrap();
+        assert!(!c.automatic && c.host == "manual.example" && c.credentials.unwrap().1.as_ref() == "manual-secret");
+        assert!(apply_roaming(BASE, &auto).is_err());
+        assert!(apply_roaming(&base, &json!({"command":{"automatic":true,"host":"bad.example"}})).is_err());
+        assert!(apply_roaming(&base, &json!({"command":{"automatic":"true"}})).is_err());
+    }
+
+    #[test]
     fn telemetry_and_command_are_saved_switched_and_read_back_without_password() {
         // Nothing configured: both null.
         let f = write(BASE);
@@ -1445,12 +1591,15 @@ main_carrier = 1525
         let cfg = parsing::from_toml_str(&text).unwrap();
         let t = cfg.telemetry.as_ref().expect("telemetry on");
         assert_eq!((t.host.as_str(), t.port, t.use_tls), ("telemetry.example", 443, true));
-        assert_eq!(t.credentials, Some(("1000001".into(), "tele-secret".into())));
+        assert_eq!(
+            t.credentials.as_ref().map(|(user, password)| (user.as_str(), password.as_ref())),
+            Some(("1000001", "tele-secret")),
+        );
         assert_eq!(t.site_name.as_deref(), Some("Vienna"));
         assert_eq!(t.site_location, Some((48.2082, 16.3738)));
         let c = cfg.control.as_ref().expect("command on");
         assert_eq!((c.host.as_str(), c.port, c.use_tls), ("control.example", 8443, false));
-        assert_eq!(c.credentials, Some(("1000002".into(), "ctl-secret".into())));
+        assert_eq!(c.credentials.as_ref().map(|(u, p)| (u.as_str(), p.as_ref())), Some(("1000002", "ctl-secret")));
 
         // The page's GET shows the values but never a password.
         let f = write(&text);
@@ -1480,7 +1629,7 @@ main_carrier = 1525
         let on = json!({"command": {"enabled": true, "host": "control.example", "port": 8443, "use_tls": false, "username": "1000002", "password": ""}});
         let text = apply_roaming(&text, &on).unwrap();
         let cfg = parsing::from_toml_str(&text).unwrap();
-        assert_eq!(cfg.control.unwrap().credentials, Some(("1000002".into(), "ctl-secret".into())));
+        assert_eq!(cfg.control.unwrap().credentials.unwrap().1.as_ref(), "ctl-secret");
 
         // No login and no position; off with nothing filled in removes the section.
         let plain = json!({
@@ -1496,8 +1645,66 @@ main_carrier = 1525
     }
 
     #[test]
+    fn automatic_telemetry_cannot_be_selected_because_no_receiver_is_built_in() {
+        let state = |text: &str| roaming_json(write(text).str(), None).unwrap();
+        let auto = json!({"telemetry": {"enabled": true, "automatic": true}});
+        // Whatever the Brew server is (the last one is the host an upstream build once had wired in).
+        for host in ["brew.example", "core.tetrapack.online", "core.hamtetra.pt"] {
+            let base = BASE.replace("brew.example", host).replace("tls = false", "tls = true")
+                .replace("password = \"x\"", "password = \"synthetic-brew-secret\"");
+            let before = state(&base);
+            assert!(before["telemetry"].is_null(), "{host}");
+            assert!(before.get("telemetry_automatic").is_none(), "{host}: no automatic receiver is offered");
+            assert!(apply_roaming(&base, &auto).is_err(), "{host}");
+            // A file written by such a build still loads, shows its mode and connects nowhere.
+            let old = base.clone() + "\n[telemetry]\nautomatic = true\n";
+            assert!(parsing::from_toml_str(&old).unwrap().telemetry.is_none(), "{host}");
+            let v = state(&old);
+            assert_eq!(v["telemetry"]["automatic"], true);
+            assert!(v["telemetry"]["host"].is_null() && v["telemetry"]["username"].is_null());
+            assert!(!v.to_string().contains("synthetic-brew-secret"));
+            // Other settings can still be saved, and Off clears the mode.
+            let other = apply_roaming(&old, &json!({"presence_check_secs": 60})).unwrap();
+            assert!(parsing::from_toml_str(&other).unwrap().telemetry.is_none());
+            let off = apply_roaming(&old, &json!({"telemetry": {"enabled": false}})).unwrap();
+            let table: Table = toml::from_str(&off).unwrap();
+            assert!(table["telemetry"].get("automatic").is_none());
+            assert_eq!(state(&off)["telemetry"]["enabled"], false);
+        }
+    }
+
+    #[test]
+    fn telemetry_off_keeps_the_manual_settings_and_manual_restores_them() {
+        let mut manual = json!({"telemetry": {"enabled": true, "automatic": false,
+            "host": "manual.example", "port": 9443, "use_tls": true, "site_name": "Test",
+            "username": "manual-user", "password": "manual-secret", "latitude": 10, "longitude": 20}});
+        let off = json!({"telemetry": {"enabled": false}});
+        let saved = apply_roaming(BASE, &manual).unwrap();
+        let disabled = apply_roaming(&saved, &off).unwrap();
+        assert!(parsing::from_toml_str(&disabled).unwrap().telemetry.is_none());
+        assert!(!roaming_json(write(&disabled).str(), None).unwrap().to_string().contains("manual-secret"));
+        // A file in automatic mode with manual values on file: Manual takes them up again.
+        let automatic = saved.replace("[telemetry]\n", "[telemetry]\nautomatic = true\n");
+        assert_ne!(automatic, saved);
+        assert!(parsing::from_toml_str(&automatic).unwrap().telemetry.is_none());
+        manual["telemetry"]["password"] = json!("");
+        for from in [&saved, &disabled, &automatic] {
+            let restored = apply_roaming(from, &manual).unwrap();
+            let table: Table = toml::from_str(&restored).unwrap();
+            assert!(table["telemetry"].get("automatic").is_none());
+            let t = parsing::from_toml_str(&restored).unwrap().telemetry.unwrap();
+            assert_eq!((t.host.as_str(), t.port), ("manual.example", 9443));
+            assert_eq!(t.site_location, Some((10.0, 20.0)));
+            assert_eq!(t.credentials.unwrap().1.as_ref(), "manual-secret");
+        }
+    }
+
+    #[test]
     fn bad_telemetry_and_command_input_is_refused() {
         let bad = [
+            json!({"telemetry": {"enabled": true, "automatic": "true"}}),
+            json!({"telemetry": {"enabled": true, "automatic": true, "host": "other.example"}}),
+            json!({"telemetry": {"enabled": true, "automatic": true, "ca_cert": "/tmp/override"}}),
             json!({"telemetry": {"enabled": true, "host": ""}}),
             json!({"telemetry": {"enabled": true, "host": "a b", "port": 443}}),
             json!({"telemetry": {"enabled": true, "host": "t", "port": 0}}),
