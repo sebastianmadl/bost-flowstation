@@ -4,6 +4,12 @@ Notas para operadores. El dashboard OTA muestra las secciones posteriores a tu v
 
 English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 
+## v0.8.21 — WAP: una página web propia en el terminal
+
+- **WAP: una página web propia en el terminal.** En la página «WAP/Datos por paquetes» se puede cambiar de la página de estado de la estación a una página web e introducir su dirección. El terminal sigue llamando a la dirección de la pasarela WAP; la estación carga la página por su propia conexión a internet y responde con texto y enlaces, en partes pequeñas con «<<» y «>>». Se aplica al momento, sin reiniciar. En la configuración: `custom_page` y `custom_url` en `[cell_info.wap_ip]`.
+- **Solo se llega a ese sitio web** desde el terminal, no al resto de internet ni a tu red. Imágenes, scripts e inicios de sesión no funcionan. Si la página no se puede cargar, el terminal muestra el motivo, con un enlace para reintentar. La página de estado sigue disponible en `/status.wml`.
+- Probado con terminales simulados, aún sin confirmar en el aire.
+
 ## v0.8.20 — Las páginas WAP llegan: enlace avanzado y página «WAP/Datos por paquetes»
 
 - **Páginas WAP por datos por paquetes.** El terminal establece en el canal de paquetes un enlace con confirmación (enlace avanzado) antes de pedir una página. La estación no conocía ese enlace y el terminal se rendía con «Server not responding». Ahora lo admite según ETSI TS 100 392-2, cláusula 22.3.3, y responde por él, en segmentos que se repiten si se pierden.

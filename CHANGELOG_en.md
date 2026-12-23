@@ -2,6 +2,12 @@
 
 Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), which the dashboard OTA reads and shows the sections after your current version from. Both files carry the same entries.
 
+## v0.8.21 — WAP: a web page of your choice on the radio
+
+- **WAP: a web page of your choice on the radio.** On the page "WAP/Packet data" you can switch from the station's status page to a web page and enter its address. The radio keeps calling the address of the WAP gateway; the station loads the page over its own internet connection and answers with text and links, in small parts with "<<" and ">>". It applies at once, without a restart. In the config: `custom_page` and `custom_url` in `[cell_info.wap_ip]`.
+- **Only that web site is reachable** from the radio, not the rest of the internet or your network. Pictures, scripts and logins do not work. If the page cannot be loaded, the radio shows why, with a link to try again. The status page stays available under `/status.wml`.
+- Tested with simulated radios, not yet confirmed on air.
+
 ## v0.8.20 — WAP pages arrive: advanced link and "WAP/Packet data" page
 
 - **WAP pages over packet data.** A radio sets up an acknowledged link (advanced link) on the packet channel before it asks for a page. The station did not know this link, so the radio gave up with "Server not responding". It now supports the link per ETSI TS 100 392-2 clause 22.3.3 and answers over it, in segments that are repeated when they get lost.
