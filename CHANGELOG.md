@@ -4,6 +4,12 @@ Notas para operadores. El dashboard OTA muestra las secciones posteriores a tu v
 
 English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 
+## v0.8.22 — WAP: páginas del servidor Brew
+
+- **WAP: páginas del servidor Brew en el terminal.** La página «WAP/Datos por paquetes» tiene ahora tres opciones: la página de estado de la estación, el servidor Brew o una página web propia. Con «Servidor Brew» la estación carga las páginas del servidor en el que ha iniciado sesión, con los mismos datos de conexión, y le indica qué terminal pregunta. El menú, las páginas propias y los permisos por ISSI se configuran en el servidor, en Integrations → WAP. Requiere brew-server 2.0.12 o posterior. La opción también se puede elegir desde el servidor (Fleet Control, Edit) y se aplica sin reiniciar. La dirección en el terminal no cambia. En la configuración: `brew_page` en `[cell_info.wap_ip]`.
+- **Tu usuario de Brew solo se envía a tu propio servidor Brew.** Los enlaces de sus páginas a otros sitios web se cargan sin él y no llevan a tu red.
+- Probado con terminales simulados y un servidor Brew real, aún sin confirmar en el aire.
+
 ## v0.8.21 — WAP: una página web propia en el terminal
 
 - **WAP: una página web propia en el terminal.** En la página «WAP/Datos por paquetes» se puede cambiar de la página de estado de la estación a una página web e introducir su dirección. El terminal sigue llamando a la dirección de la pasarela WAP; la estación carga la página por su propia conexión a internet y responde con texto y enlaces, en partes pequeñas con «<<» y «>>». Se aplica al momento, sin reiniciar. En la configuración: `custom_page` y `custom_url` en `[cell_info.wap_ip]`.

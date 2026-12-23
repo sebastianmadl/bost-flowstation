@@ -2,6 +2,12 @@
 
 Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), which the dashboard OTA reads and shows the sections after your current version from. Both files carry the same entries.
 
+## v0.8.22 — WAP: pages of the Brew server
+
+- **WAP: pages of the Brew server on the radio.** The page "WAP/Packet data" now has three choices: the status page of the station, the Brew server, or a web page of your choice. With "Brew server" the station fetches the pages from the server it is logged in to, with the same address and login, and tells it which radio is asking. Menu, own pages and rights per ISSI are set on the server under Integrations → WAP. Needs brew-server 2.0.12 or newer. The choice can also be made from the server (Fleet Control, Edit) and applies without a restart. The address in the radio stays the same. In the config: `brew_page` in `[cell_info.wap_ip]`.
+- **Your Brew login goes only to your own Brew server.** Links from its pages to other web sites are loaded without the login, and do not lead into your network.
+- Tested with simulated radios and a real Brew server, not yet confirmed on air.
+
 ## v0.8.21 — WAP: a web page of your choice on the radio
 
 - **WAP: a web page of your choice on the radio.** On the page "WAP/Packet data" you can switch from the station's status page to a web page and enter its address. The radio keeps calling the address of the WAP gateway; the station loads the page over its own internet connection and answers with text and links, in small parts with "<<" and ">>". It applies at once, without a restart. In the config: `custom_page` and `custom_url` in `[cell_info.wap_ip]`.
