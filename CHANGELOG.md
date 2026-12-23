@@ -11,6 +11,7 @@ English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 - **Asistente de configuración: «Servidor Brew: configuración sencilla».** Introduce el servidor Brew y tu acceso y deja activado «Telemetría y control automáticos»; el asistente conecta y muestra el resultado. Con el interruptor «Fleet Control» activado, Fleet Control se activa solo cuando Brew, telemetría y control están conectados; si no, sigue desactivado.
 - **Las instalaciones nuevas empiezan en Automático** para telemetría y control. Las estaciones existentes conservan sus ajustes; elige el modo una vez en la página Infraestructura para usarlo.
 - **El servidor fija el intervalo de los informes.** A través de Fleet Control, el servidor Brew puede indicar a la estación cada cuánto envía sus valores, entre 5 y 60 segundos. Sin esa indicación la estación informa una vez por minuto, como antes.
+- **Corrección: una estación sin radio ya no carga un núcleo de CPU ni llena el registro.** En modo de configuración, o cuando el SDR no se abría, la estación ocupaba un núcleo entero y escribía la misma línea («entity Phy not found») en el journal miles de veces por segundo. Ahora funciona a su ritmo normal y escribe esa línea diez veces.
 
 ## v0.8.17 — Correcciones de radio y multicélula, Fleet Control puede seguir el acceso a Brew, portugués de Portugal (de upstream)
 

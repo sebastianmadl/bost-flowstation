@@ -9,6 +9,7 @@ Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), whi
 - **Setup wizard: "Brew server: simple set-up".** Enter the Brew server and your login and leave "Telemetry and control automatic" on; the wizard connects and shows what came of it. With the "Fleet Control" switch set, Fleet Control goes on by itself once Brew, telemetry and control are all connected; otherwise it stays off.
 - **New installations start on Automatic** for telemetry and control. Existing stations keep their settings; choose the mode once on the Infrastructure page to use it.
 - **The server sets the report interval.** Over Fleet Control the Brew server can tell the station how often to send its values, between 5 and 60 seconds. Without that the station reports once a minute as before.
+- **Fix: a station without a radio no longer loads a CPU core and fills the log.** In setup mode, or when the SDR did not open, the station used a whole CPU core and wrote the same line ("entity Phy not found") into the journal thousands of times a second. It now runs at its normal pace and writes that line ten times.
 
 ## v0.8.17 — Radio and multi-cell fixes, Fleet Control can follow the Brew login, European Portuguese (from upstream)
 

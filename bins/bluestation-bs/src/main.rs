@@ -1351,7 +1351,12 @@ fn main() {
     // so a missing radio never blocks the setup wizard.
     // Cells that name the same SDR share one device; open each of those once, here.
     let mut shared_sdrs = open_shared_sdrs(&cfg, &extra_cell_cfgs, phy_tsink.clone(), cell_tsink.as_ref());
-    try_attach_phy(&mut router, &cfg, phy_tsink, shared_sdrs.remove(&CellId::PRIMARY));
+    if !try_attach_phy(&mut router, &cfg, phy_tsink, shared_sdrs.remove(&CellId::PRIMARY)) {
+        // Setup mode, or the SDR did not open: the dashboard and the network links stay up, and
+        // the loop keeps the timeslot rate by itself instead of spinning a CPU core.
+        router.pace_without_phy();
+        tracing::warn!("no radio on the primary cell: the stack runs without RF until the next start");
+    }
 
     // Multi-cell: one thread per additional cell; a live reload may add or remove cells.
     let cell_manager = Arc::new(CellManager::new(site_handle, cell_tsink, emergencies));
