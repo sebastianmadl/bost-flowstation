@@ -4,6 +4,12 @@ Notas para operadores. El dashboard OTA muestra las secciones posteriores a tu v
 
 English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 
+## v0.8.19 — WAP: la estación acepta la petición del terminal para enviar datos por paquetes
+
+- **Corregido: las páginas WAP no se abrían («Server not responding»).** La respuesta de la estación a un terminal que pide enviar datos por paquetes no llevaba el número de contexto y se leía como «rechazada», así que el terminal nunca enviaba su petición de página y volvía a preguntar. La respuesta sigue ahora ETSI TS 100 392-2, cláusula 28.4.4.6 (tabla 28.31): nombra el contexto del terminal y acepta la petición.
+- **Corregido: fin de una sesión de datos por paquetes.** La estación responde ahora al «fin de datos» del terminal con «fin de datos», como pide la cláusula 28.2.4.7, y no responde a una reconexión tras un cambio de celda sin datos que enviar.
+- Aún sin confirmar en el aire.
+
 ## v0.8.18 — La telemetría y el control se configuran solos desde el servidor Brew
 
 - **Telemetría y control automáticos.** Un servidor Brew que lo admita (brew-server 2.0.11 o posterior) indica a la estación, al iniciar sesión en Brew, dónde están su canal de telemetría y su canal de control. En el modo «Automático · Servidor Brew» (Infraestructura → Telemetría y Comando / control remoto) la estación se conecta allí con su acceso de Brew: solo introduces el servidor Brew. El enlace Brew tiene que usar TLS. La estación no lleva ninguna dirección incorporada.

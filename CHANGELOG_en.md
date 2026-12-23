@@ -2,6 +2,12 @@
 
 Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), which the dashboard OTA reads and shows the sections after your current version from. Both files carry the same entries.
 
+## v0.8.19 — WAP: the station accepts the radio's request to send packet data
+
+- **Fixed: WAP pages never opened ("Server not responding").** The station's answer to a radio asking to send packet data had no context number and read as "rejected", so the radio never sent its page request and kept asking. The answer now follows ETSI TS 100 392-2 clause 28.4.4.6 (table 28.31): it names the radio's context and accepts the request.
+- **Fixed: end of a packet data session.** The station now answers the radio's "end of data" with "end of data" as clause 28.2.4.7 asks, and does not answer a reconnect after a cell change that has no data to send.
+- Not yet confirmed on air.
+
 ## v0.8.18 — Telemetry and control set themselves up from the Brew server
 
 - **Automatic telemetry and control.** A Brew server that supports it (brew-server 2.0.11 or newer) tells the station at the Brew login where its telemetry and its control channel are. In the mode "Automatic · Brew server" (Infrastructure → Telemetry and Remote command / control) the station connects there with its Brew login: you enter only the Brew server. The Brew link has to use TLS. No address is built into the station.
