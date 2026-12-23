@@ -29,7 +29,11 @@ fn command_state(table: &Table) -> &'static str {
 /// `/api/roaming`). `offered`: the Brew link or the control channel offers it; the switch is shown
 /// only then. `enabled`: the switch as the running station has it. `command`: `on`, `off`
 /// (`enabled = false`) or `missing`. `brew_login` pre-fills the user field of the dialog (the
-/// manual server address comes only from saved manual settings). The automatic preview contains no secrets.
+/// manual server address comes only from saved manual settings). `links`: the automatic mode of
+/// the telemetry and the control link (see [`crate::auto_link::status_json`]); `automatic_target`
+/// is the Brew login the automatic control link belongs to, `null` when the station has none
+/// (`available`: the Brew server gave this login a control address and it was not refused). No
+/// secrets in either.
 pub fn status_json(table: &Table, cfg: &StackConfig, shared: Option<&SharedConfig>) -> JsonValue {
     let (fc, brew_offered) = match shared {
         Some(s) => {
@@ -39,12 +43,9 @@ pub fn status_json(table: &Table, cfg: &StackConfig, shared: Option<&SharedConfi
         None => (Default::default(), false),
     };
     let configured = table.get("command").and_then(|v| v.as_table()).and_then(|t| t.get("fleet_control")).and_then(|v| v.as_bool()).unwrap_or(false);
+    let links = crate::auto_link::status_json(table, cfg, shared);
     let target = CfgControl::from_primary_brew(cfg, false).map(|c| {
-        let available = shared.is_some_and(|s| {
-            let st = s.state_read();
-            st.brew_link_up && c.matches_brew_peer(st.brew_fleet_peer.as_ref())
-        });
-        json!({"host": c.host, "port": c.port, "use_tls": true, "available": available})
+        json!({"host": c.host, "port": c.port, "use_tls": true, "available": links["control"]["state"] == "address", "url": links["control"]["url"]})
     });
     let automatic = table.get("command").and_then(|t| t.get("automatic")).and_then(|v| v.as_bool()).unwrap_or(false);
     // Both connections must offer fleet-control. A successful Brew connection alone
@@ -60,6 +61,7 @@ pub fn status_json(table: &Table, cfg: &StackConfig, shared: Option<&SharedConfi
         "connected": fc.connected,
         "command": command_state(table),
         "automatic_target": target,
+        "links": links,
         "brew_login": cfg.brew.as_ref().and_then(|b| b.username.clone()),
         "maintenance": banner_maintenance(fc.enabled && shared.is_some(), crate::net_control::fleet::maintenance(), std::time::Instant::now()),
         "live_update": crate::net_dashboard::ota_remote::live_running().map(|p| json!({"stage": p.stage.as_str(), "percent": p.percent})),
@@ -258,11 +260,10 @@ mod tests {
         assert_eq!(s["automatic_target"]["port"], 8443);
         assert!(!s.to_string().contains("secret"));
         let live = SharedConfig::from_parts(cfg, None);
-        {
-            let mut st = live.state_write();
-            st.brew_link_up = true;
-            st.brew_fleet_peer = Some(("one.example".into(), 8443, "1000001".into()));
-        }
+        // Nothing from the Brew server yet: the switch is on, the link waits.
+        let s = status_json(&table, &live.config(), Some(&live));
+        assert_eq!((&s["automatic_target"]["available"], &s["suspended"], &s["links"]["control"]["state"]), (&json!(false), &json!(true), &json!("waiting")));
+        live.state_write().link_announce.replace(Some(("one.example".into(), 8443, "1000001".into())), true, None, Some("wss://ctl.one.example:9001/"));
         for (connected, offered, suspended) in [(false, true, true), (true, false, true), (true, true, false)] {
             {
                 let mut st = live.state_write();
@@ -271,6 +272,7 @@ mod tests {
             }
             let s = status_json(&table, &live.config(), Some(&live));
             assert_eq!(s["automatic_target"]["available"], true);
+            assert_eq!(s["automatic_target"]["url"], "wss://ctl.one.example:9001/");
             assert_eq!(s["suspended"], suspended);
         }
         let suspended = text.replace("tls = true", "tls = false");

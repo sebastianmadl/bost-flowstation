@@ -17,8 +17,16 @@ use super::commands::{CellMetrics, ControlResponse};
 /// Capability: the station sends [`ControlResponse::FleetMetrics`].
 pub const CAP_METRICS: &str = "metrics-v1";
 
-/// How often the station sends its metrics.
+/// Capability: the server may set how often the station reports
+/// ([`super::commands::ControlCommand::SetMetricsInterval`]).
+pub const CAP_METRICS_INTERVAL: &str = "metrics-interval-v1";
+
+/// How often the station sends its metrics unless the server asks for a shorter interval. Also
+/// the longest interval the server may ask for.
 pub const METRICS_INTERVAL: Duration = Duration::from_secs(60);
+
+/// The shortest interval the server may ask for.
+pub const MIN_METRICS_INTERVAL: Duration = Duration::from_secs(5);
 
 /// The temperature sensor is looked up at most this often, even on hosts without one; between
 /// two lookups a report reads the cached path.

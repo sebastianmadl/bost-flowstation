@@ -10,6 +10,8 @@
 
 use std::time::{Duration, Instant};
 
+use tetra_config::bluestation::{AutoLink, AutoLinkState, SharedConfig};
+
 use crate::{
     live_link::LiveLink,
     net_telemetry::{
@@ -17,7 +19,7 @@ use crate::{
         codec::TelemetryCodecJson,
         events::{CellRfEvent, TelemetryEvent},
     },
-    network::transports::NetworkTransport,
+    network::transports::{NetworkError, NetworkTransport},
 };
 
 /// How long to block waiting for a telemetry event before running a
@@ -52,6 +54,12 @@ pub struct TelemetryWorker<T: NetworkTransport> {
     live: Option<LiveLink<(T, TelemetryOptions)>>,
     /// False while no `[telemetry]` section is configured: events are dropped, nothing connects.
     enabled: bool,
+    /// The station's config and state: the automatic mode reads the address the Brew server
+    /// gave, and the dashboard reads the state of the link.
+    shared: Option<SharedConfig>,
+    /// Automatic mode: the Brew login (its count in `LinkAnnounce`) whose telemetry address
+    /// refused the login with HTTP 401. Not tried again until the next Brew login.
+    refused_at: Option<u64>,
 }
 
 impl<T: NetworkTransport> TelemetryWorker<T> {
@@ -66,7 +74,65 @@ impl<T: NetworkTransport> TelemetryWorker<T> {
             latency_observed_at: None,
             live: None,
             enabled: true,
+            shared: None,
+            refused_at: None,
         }
+    }
+
+    /// Give the worker the station's config and state (automatic mode, link state).
+    pub fn with_shared(mut self, shared: SharedConfig) -> Self {
+        self.shared = Some(shared);
+        self
+    }
+
+    fn set_connected(&mut self, connected: bool) {
+        self.connected = connected;
+        if let Some(shared) = &self.shared {
+            let mut state = shared.state_write();
+            state.telemetry_link.connected = connected;
+        }
+    }
+
+    /// Remember (or forget) that the address the Brew server gave refused the login, and tell
+    /// the dashboard.
+    fn set_refused(&mut self, at: Option<u64>) {
+        self.refused_at = at;
+        if let Some(shared) = &self.shared {
+            let mut state = shared.state_write();
+            state.telemetry_link.refused = at.is_some();
+        }
+    }
+
+    /// The Brew login count an automatic link goes by, `None` in manual mode.
+    fn automatic_generation(&self) -> Option<u64> {
+        let shared = self.shared.as_ref()?;
+        shared.config().telemetry.as_ref().filter(|t| t.automatic)?;
+        Some(shared.state_read().link_announce.generation)
+    }
+
+    /// A new Brew login lets a refused automatic link try once more.
+    fn forget_old_refusal(&mut self) {
+        if self.refused_at.is_some() && self.automatic_generation() != self.refused_at {
+            self.set_refused(None);
+        }
+    }
+
+    /// Manual mode: always. Automatic mode: only to the address the Brew server gave the
+    /// current Brew login (`link-announce`), and not again after that address refused the login,
+    /// until the next Brew login. The link stays up while Brew is down.
+    fn connect_allowed(&self) -> bool {
+        if self.live.as_ref().is_some_and(|link| !link.is_current()) {
+            return false;
+        }
+        let Some(shared) = &self.shared else { return true };
+        let cfg = shared.config();
+        if !cfg.telemetry.as_ref().is_some_and(|t| t.automatic) {
+            return true;
+        }
+        let state = shared.state_read();
+        let announce = &state.link_announce;
+        self.refused_at != Some(announce.generation)
+            && matches!(crate::auto_link::auto_state(&cfg, announce, AutoLink::Telemetry), Some(AutoLinkState::Address { .. }))
     }
 
     /// Follow the configuration: reconnect with new settings, or stop sending when removed.
@@ -107,18 +173,19 @@ impl<T: NetworkTransport> TelemetryWorker<T> {
                 break;
             }
         }
-        self.connected = false;
+        self.set_connected(false);
+        self.set_refused(None);
         self.latency_observed_at = None;
         self.last_connect_attempt = None;
         match change {
             Some((transport, options)) => {
-                tracing::info!("Telemetry: configuration changed, reconnecting");
+                tracing::info!("Telemetry: settings or address changed, reconnecting");
                 self.transport = transport;
                 self.options = options;
                 self.enabled = true;
             }
             None => {
-                tracing::info!("Telemetry: removed from the configuration, link closed");
+                tracing::info!("Telemetry: switched off or no address to connect to, link closed");
                 self.enabled = false;
                 self.options = TelemetryOptions::default();
             }
@@ -143,6 +210,7 @@ impl<T: NetworkTransport> TelemetryWorker<T> {
             };
             let received = self.source.recv_timeout(poll_timeout);
             let changed = self.apply_live();
+            self.forget_old_refusal();
             match received {
                 RecvEvent::Event(event) if !changed => self.forward_queued_event(event),
                 RecvEvent::Event(_) => {}
@@ -158,13 +226,19 @@ impl<T: NetworkTransport> TelemetryWorker<T> {
             if !self.enabled {
                 continue;
             }
+            if self.connected && !self.connect_allowed() {
+                // The Brew profile changed under an automatic link: it belongs to the old login.
+                self.transport.disconnect();
+                self.set_connected(false);
+                continue;
+            }
             // Drive transport heartbeat: receive_reliable() sends pings and checks timeouts
             self.drive_heartbeat();
 
             // Detect fresh disconnection
             if !self.transport.is_connected() && self.connected {
                 tracing::warn!("Telemetry transport disconnected");
-                self.connected = false;
+                self.set_connected(false);
             }
 
             // Periodically retry connection when disconnected
@@ -206,7 +280,7 @@ impl<T: NetworkTransport> TelemetryWorker<T> {
         if let Err(e) = self.transport.send_reliable(&payload) {
             tracing::warn!("Telemetry transport send failed: {}, will reconnect", e);
             self.transport.disconnect();
-            self.connected = false;
+            self.set_connected(false);
         }
     }
 
@@ -252,17 +326,28 @@ impl<T: NetworkTransport> TelemetryWorker<T> {
     }
 
     fn try_connect(&mut self) {
+        if !self.connect_allowed() {
+            return;
+        }
         self.last_connect_attempt = Some(Instant::now());
+        // The Brew login this attempt belongs to, read before the handshake.
+        let generation = self.automatic_generation();
         match self.transport.connect() {
             Ok(()) => {
+                if !self.connect_allowed() {
+                    self.transport.disconnect();
+                    self.set_connected(false);
+                    tracing::warn!("Telemetry suspended: the link changed during the connect");
+                    return;
+                }
                 tracing::info!("Telemetry transport connected");
-                self.connected = true;
+                self.set_connected(true);
                 // Announce the release first so the server can label this BTS. Sent directly, not
                 // via forward_event, which reconnects on failure and would recurse.
                 let payload = TelemetryCodecJson.encode(&TelemetryEvent::station_version());
                 if let Err(e) = self.transport.send_reliable(&payload) {
                     tracing::warn!("Telemetry version announce failed: {}, will reconnect", e);
-                    self.connected = false;
+                    self.set_connected(false);
                     self.transport.disconnect();
                 } else {
                     self.snapshot_generation = self.source.request_radio_snapshot();
@@ -270,8 +355,18 @@ impl<T: NetworkTransport> TelemetryWorker<T> {
                 }
             }
             Err(e) => {
+                self.set_connected(false);
+                if let (Some(generation), NetworkError::WebSocketUnauthorized) = (generation, &e)
+                    && self.connect_allowed()
+                {
+                    // The server gave this address but does not take the Brew login there: the
+                    // login is not released for telemetry. The next Brew login says whether that
+                    // changed.
+                    tracing::warn!("Telemetry: the address given by the Brew server refused the Brew login (HTTP 401), not trying again until the next Brew login");
+                    self.set_refused(Some(generation));
+                    return;
+                }
                 tracing::warn!("Telemetry transport connection failed: {}, will retry in {:?}", e, RECONNECT_DELAY);
-                self.connected = false;
             }
         }
     }
@@ -440,22 +535,152 @@ mod tests {
         worker.forward_queued_event(TelemetryEvent::MsRegistration { issi: 2680001 });
         assert_eq!(worker.transport.sent_payloads().len(), 2); // Version then registration.
 
-        // Automatic mode and Off both close the link: no receiver is built in.
-        for off in ["[telemetry]\nautomatic=true\n", "[telemetry]\nenabled=false\n"] {
-            shared.replace_config(config(off)).unwrap();
-            assert!(worker.apply_live(), "{off}");
-            let snapshot = sink.radio_snapshot_generation();
-            worker.forward_queued_event(TelemetryEvent::MsRegistration { issi: 2680002 });
-            assert!(!worker.enabled && !worker.connected && !worker.transport.is_connected(), "{off}");
-            assert_eq!(sink.radio_snapshot_generation(), snapshot);
-            assert!(!worker.options.radio_state_snapshot);
+        // Off closes the link.
+        shared.replace_config(config("[telemetry]\nenabled=false\n")).unwrap();
+        assert!(worker.apply_live());
+        let snapshot = sink.radio_snapshot_generation();
+        worker.forward_queued_event(TelemetryEvent::MsRegistration { issi: 2680002 });
+        assert!(!worker.enabled && !worker.connected && !worker.transport.is_connected());
+        assert_eq!(sink.radio_snapshot_generation(), snapshot);
+        assert!(!worker.options.radio_state_snapshot);
 
-            shared.replace_config(config(manual)).unwrap();
-            assert!(worker.apply_live());
-            assert_eq!(worker.transport.server_brew_extensions(), ["manual.example"]);
-            worker.forward_queued_event(site());
-            assert_eq!(worker.transport.sent_payloads().len(), 2);
+        shared.replace_config(config(manual)).unwrap();
+        assert!(worker.apply_live());
+        assert_eq!(worker.transport.server_brew_extensions(), ["manual.example"]);
+        worker.forward_queued_event(site());
+        assert_eq!(worker.transport.sent_payloads().len(), 2);
+    }
+
+    /// A station (Brew login 1000001 on brew.example:443) with the given `[telemetry]` section
+    /// and its worker, wired as the service does it. The mock transport of a target carries the
+    /// target as an "extension", so a test can see where the worker would connect.
+    fn station(telemetry: &str) -> (tetra_config::bluestation::SharedConfig, TelemetryWorker<MockTransport>, crate::net_telemetry::channel::TelemetrySink) {
+        use tetra_config::bluestation::{SharedConfig, parsing};
+        let cfg = parsing::from_toml_str(&format!(
+            "{}\n[brew]\nhost='brew.example'\nport=443\ntls=true\nusername=1000001\npassword='test'\n{telemetry}",
+            include_str!("../../../../example_config/config.toml"),
+        ))
+        .unwrap();
+        let shared = SharedConfig::from_parts(cfg, None);
+        let (live, first) = crate::auto_link::live_link(&shared, AutoLink::Telemetry, |cfg, target| {
+            let t = cfg.telemetry.as_ref()?;
+            if t.automatic {
+                assert!(target.use_tls && target.ca_cert.is_none());
+                assert_eq!(target.credentials, Some(("1000001".to_string(), "test".to_string())), "the Brew login, nothing else");
+            }
+            let options = TelemetryOptions { radio_state_snapshot: t.radio_state_snapshot, ..Default::default() };
+            Some((MockTransport::new().with_brew_extensions(&[&format!("{}:{}", target.host, target.port)]), options))
+        });
+        let enabled = first.is_some();
+        let (transport, options) = first.unwrap_or_else(|| (MockTransport::new(), TelemetryOptions::default()));
+        let (sink, source) = telemetry_channel();
+        let worker = TelemetryWorker::new(source, transport).with_options(options).with_shared(shared.clone()).with_live(live, enabled);
+        (shared, worker, sink)
+    }
+
+    const ME: (&str, u16, &str) = ("brew.example", 443, "1000001");
+
+    /// What the Brew server answered to the login `(host, port, user)`.
+    fn brew_answer(shared: &tetra_config::bluestation::SharedConfig, login: (&str, u16, &str), telemetry: Option<&str>) {
+        shared.state_write().link_announce.replace(Some((login.0.into(), login.1, login.2.into())), true, telemetry, None);
+    }
+
+    /// One turn of the worker's loop without the waiting: an event arrives.
+    fn turn(worker: &mut TelemetryWorker<MockTransport>) {
+        worker.apply_live();
+        worker.forget_old_refusal();
+        worker.forward_queued_event(TelemetryEvent::MsRegistration { issi: 2680001 });
+    }
+
+    fn target_of(worker: &TelemetryWorker<MockTransport>) -> Option<&str> {
+        worker.transport.server_brew_extensions().first().map(String::as_str)
+    }
+
+    #[test]
+    fn automatic_telemetry_connects_only_where_the_brew_login_was_told() {
+        let (shared, mut worker, _sink) = station("[telemetry]\nautomatic=true\nradio_state_snapshot=true\n");
+        // No Brew login yet: nothing is built in, nothing connects, events are dropped.
+        turn(&mut worker);
+        worker.try_connect();
+        assert!(!worker.enabled && !worker.connected && worker.transport.connects() == 0);
+        // The answer to another login, a login that is not released, a server that says nothing.
+        for (login, answer) in [(("old.example", 443, "1000001"), Some("wss://tel.old.example:9002/")), (ME, Some("denied")), (ME, None), (ME, Some("ws://tel.example:9002/"))] {
+            brew_answer(&shared, login, answer);
+            turn(&mut worker);
+            assert!(!worker.enabled && !worker.connected && worker.transport.connects() == 0, "{login:?} {answer:?}");
         }
+        // The address for this login.
+        brew_answer(&shared, ME, Some("wss://tel.example:9002/"));
+        turn(&mut worker);
+        assert!(worker.connected && worker.options.radio_state_snapshot);
+        assert_eq!(target_of(&worker), Some("tel.example:9002"));
+        assert_eq!(worker.transport.sent_payloads().len(), 2, "version, then the event");
+        assert!(shared.state_read().telemetry_link.connected);
+        // The next Brew login gives the same address: the connection is left alone.
+        brew_answer(&shared, ME, Some("wss://tel.example:9002/"));
+        turn(&mut worker);
+        assert!(worker.connected && worker.transport.connects() == 1 && worker.transport.sent_payloads().len() == 3);
+        // Another address: the link moves. Not released any more: it closes and stays quiet.
+        brew_answer(&shared, ME, Some("wss://tel2.example/"));
+        turn(&mut worker);
+        assert_eq!((worker.connected, target_of(&worker)), (true, Some("tel2.example:443")));
+        brew_answer(&shared, ME, Some("denied"));
+        turn(&mut worker);
+        turn(&mut worker);
+        assert!(!worker.enabled && !worker.connected && !shared.state_read().telemetry_link.connected);
+    }
+
+    #[test]
+    fn a_refused_automatic_telemetry_login_waits_for_the_next_brew_login() {
+        let (shared, mut worker, _sink) = station("[telemetry]\nautomatic=true\n");
+        brew_answer(&shared, ME, Some("wss://tel.example:9002/"));
+        worker.apply_live();
+        worker.transport.fail_next_connect(NetworkError::WebSocketUnauthorized);
+        turn(&mut worker);
+        assert!(!worker.connected && worker.transport.connects() == 1 && shared.state_read().telemetry_link.refused);
+        // However many events arrive and however long it waits: no second knock.
+        for _ in 0..5 {
+            worker.last_connect_attempt = None;
+            turn(&mut worker);
+            worker.try_connect();
+        }
+        assert!(!worker.connected && worker.transport.connects() == 1, "not asked again");
+        // The next Brew login lets it ask once more.
+        brew_answer(&shared, ME, Some("wss://tel.example:9002/"));
+        turn(&mut worker);
+        assert!(worker.connected && worker.transport.connects() == 2);
+        assert!(!shared.state_read().telemetry_link.refused && shared.state_read().telemetry_link.connected);
+        // Any other failure is retried as before.
+        worker.transport.disconnect();
+        worker.set_connected(false);
+        worker.transport.fail_next_connect(NetworkError::ConnectionFailed("down".into()));
+        worker.last_connect_attempt = None;
+        turn(&mut worker);
+        assert!(!worker.connected && !shared.state_read().telemetry_link.refused);
+        worker.last_connect_attempt = None;
+        turn(&mut worker);
+        assert!(worker.connected && worker.transport.connects() == 4);
+    }
+
+    #[test]
+    fn manual_telemetry_ignores_the_brew_server_and_retries_a_refused_login() {
+        let (shared, mut worker, _sink) = station("[telemetry]\nhost='manual.example'\nport=8443\nuse_tls=true\n");
+        assert!(worker.enabled);
+        assert_eq!(target_of(&worker), Some("manual.example:8443"));
+        // Whatever the Brew server says, before and after a connect.
+        brew_answer(&shared, ME, Some("denied"));
+        for n in 1..=3 {
+            worker.transport.fail_next_connect(NetworkError::WebSocketUnauthorized);
+            worker.last_connect_attempt = None;
+            turn(&mut worker);
+            assert!(!worker.connected && worker.transport.connects() == n && !shared.state_read().telemetry_link.refused);
+        }
+        worker.last_connect_attempt = None;
+        turn(&mut worker);
+        assert!(worker.connected);
+        brew_answer(&shared, ME, Some("wss://tel.example:9002/"));
+        turn(&mut worker);
+        assert_eq!((worker.connected, target_of(&worker), worker.transport.connects()), (true, Some("manual.example:8443"), 4));
     }
 
     #[test]

@@ -324,9 +324,12 @@ pub fn from_toml_str(toml_str: &str) -> Result<StackConfig, Box<dyn std::error::
             TelemetrySection::Manual(t) => (t.enabled, t.automatic, Some(apply_telemetry_patch(t)?)),
         };
         // Automatic mode never falls back to a saved manual receiver, and the station has no
-        // receiver of its own built in: the link stays down.
-        if enabled && !automatic {
-            cfg.telemetry = Some(manual.ok_or("telemetry: manual mode requires a host and port")?);
+        // receiver of its own built in: the link follows the address the primary Brew server
+        // gives at the login. Without a suitable Brew login the link stays down.
+        if enabled && automatic {
+            cfg.telemetry = super::CfgTelemetry::from_primary_brew(&cfg, manual.as_ref());
+        } else if enabled {
+            cfg.telemetry = Some(manual.filter(|m| m.has_receiver()).ok_or("telemetry: manual mode requires a host and port")?);
         }
     }
 
@@ -971,33 +974,56 @@ main_carrier_number = 1586
     }
 
     #[test]
-    fn no_telemetry_receiver_is_built_in() {
+    fn automatic_telemetry_is_the_brew_login_and_no_receiver_of_its_own() {
         // Whatever Brew server the station logs in to (the last one is the host an upstream build
-        // once had wired in), the configuration alone never yields a telemetry receiver.
+        // once had wired in): the configuration never yields a telemetry receiver by itself, and
+        // automatic mode holds the Brew login only. Where the link connects comes from the Brew
+        // server's answer at run time (tetra-entities `auto_link`); without it, nowhere.
         for host in ["brew.example", "core.tetrapack.online", "core.hamtetra.pt"] {
             let base = minimal_toml("") + &brew_login(host);
             assert!(from_toml_str(&base).unwrap().telemetry.is_none(), "{host}");
             for section in ["automatic = true\n", "enabled = true\nautomatic = true\n"] {
-                let cfg = from_toml_str(&format!("{base}\n[telemetry]\n{section}")).unwrap();
-                assert!(cfg.telemetry.is_none(), "{host}: {section}");
+                let t = from_toml_str(&format!("{base}\n[telemetry]\n{section}")).unwrap().telemetry.expect(host);
+                assert!(t.automatic && t.use_tls && t.ca_cert.is_none() && !t.has_receiver(), "{host}: {section}");
+                assert_eq!(t.brew_login(), Some((host, 9000, "100000101")), "{host}: {section}");
+                assert_eq!(t.credentials.as_ref().map(|(u, p)| (u.as_str(), p.as_ref().to_string())), Some(("100000101", "brew-test-secret".to_string())));
             }
+            assert!(from_toml_str(&format!("{base}\n[telemetry]\nenabled = false\nautomatic = true\n")).unwrap().telemetry.is_none());
+        }
+        // No Brew login over TLS with a user and a password: nothing an automatic link could send.
+        for brew in [
+            String::new(),
+            brew_login("brew.example").replace("tls = true", "tls = false"),
+            brew_login("brew.example").replace("password = \"brew-test-secret\"", "password = \"\""),
+            brew_login("brew.example").replace("username = 100000101", "username = 0"),
+        ] {
+            let cfg = from_toml_str(&(minimal_toml("") + &brew + "\n[telemetry]\nautomatic = true\n")).unwrap();
+            assert!(cfg.telemetry.is_none(), "{brew}");
         }
     }
 
     #[test]
     fn telemetry_modes_keep_the_manual_receiver_apart() {
         let base = minimal_toml("") + &brew_login("brew.example") + "\n[telemetry]\n";
-        let manual = "host = 'other.example'\nport = 443\nuse_tls = true\n";
+        let manual = "host = 'other.example'\nport = 443\nuse_tls = true\nusername = 'manual-user'\npassword = 'manual-secret'\nsite_name = 'Site'\n";
         assert!(from_toml_str(&(base.clone() + "enabled = false\n")).unwrap().telemetry.is_none());
         // Manual mode needs a receiver.
         assert!(from_toml_str(&(base.clone() + "enabled = true\n")).is_err());
         let custom = from_toml_str(&(base.clone() + manual)).unwrap().telemetry.unwrap();
+        assert!(!custom.automatic && custom.has_receiver() && custom.brew_login().is_none());
         assert_eq!(custom.host, "other.example");
         // The Brew login is never copied to a manual receiver.
-        assert!(custom.credentials.is_none());
-        // Automatic mode keeps the manual values on file but does not connect to them; the
-        // retained values are still checked.
-        assert!(from_toml_str(&(base.clone() + "automatic = true\n" + manual)).unwrap().telemetry.is_none());
+        assert_eq!(custom.credentials.as_ref().unwrap().0, "manual-user");
+        let plain = from_toml_str(&(base.clone() + "host = 'other.example'\nport = 443\n")).unwrap().telemetry.unwrap();
+        assert!(plain.credentials.is_none());
+        // Automatic mode keeps the manual values on file but never uses its receiver, login or
+        // CA: only the site name (and the report options) carry over. The retained values are
+        // still checked.
+        let auto = from_toml_str(&(base.clone() + "automatic = true\n" + manual)).unwrap().telemetry.unwrap();
+        assert!(auto.automatic && !auto.has_receiver());
+        assert_eq!(auto.brew_login(), Some(("brew.example", 9000, "100000101")));
+        assert_eq!(auto.credentials.as_ref().unwrap().1.as_ref(), "brew-test-secret");
+        assert_eq!(auto.site_name.as_deref(), Some("Site"));
         assert!(from_toml_str(&(base.clone() + "automatic = true\nhost = 'other.example'\n")).is_err());
         assert!(from_toml_str(&(base.clone() + "automatic = 'yes'\n")).is_err());
         assert!(from_toml_str(&(base + "automatic = true\nunknown = 1\n")).is_err());

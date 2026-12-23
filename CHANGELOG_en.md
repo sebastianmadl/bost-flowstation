@@ -2,6 +2,14 @@
 
 Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), which the dashboard OTA reads and shows the sections after your current version from. Both files carry the same entries.
 
+## v0.8.18 — Telemetry and control set themselves up from the Brew server
+
+- **Automatic telemetry and control.** A Brew server that supports it (brew-server 2.0.11 or newer) tells the station at the Brew login where its telemetry and its control channel are. In the mode "Automatic · Brew server" (Infrastructure → Telemetry and Remote command / control) the station connects there with its Brew login: you enter only the Brew server. The Brew link has to use TLS. No address is built into the station.
+- **A login that is not released does not keep knocking.** If the server has not released your login for a channel, or the address it named refuses the login, the station waits for the next Brew login (reconnect or restart) and the page says why. With a server that names no address, choose Manual and enter the server as before. Manual connections work as before.
+- **Setup wizard: "Brew server: simple set-up".** Enter the Brew server and your login and leave "Telemetry and control automatic" on; the wizard connects and shows what came of it. With the "Fleet Control" switch set, Fleet Control goes on by itself once Brew, telemetry and control are all connected; otherwise it stays off.
+- **New installations start on Automatic** for telemetry and control. Existing stations keep their settings; choose the mode once on the Infrastructure page to use it.
+- **The server sets the report interval.** Over Fleet Control the Brew server can tell the station how often to send its values, between 5 and 60 seconds. Without that the station reports once a minute as before.
+
 ## v0.8.17 — Radio and multi-cell fixes, Fleet Control can follow the Brew login, European Portuguese (from upstream)
 
 - **Fix: after a frequency correction (ppm) or a carrier change applied without a restart, the cell stopped transmitting until the next restart.** The receive path was rebuilt for the new frequency and started with a fresh clock, so the station took its whole uptime for lost samples and the transmitter waited for timeslots far in the future. Present since v0.6.9 (live configuration). The clock is now kept across the retune. It affected any station where the ppm value or the carrier was changed in the dashboard and applied without a restart, for example after entering the ppm value that comes with a µCell board.

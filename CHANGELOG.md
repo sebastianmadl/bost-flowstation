@@ -4,6 +4,14 @@ Notas para operadores. El dashboard OTA muestra las secciones posteriores a tu v
 
 English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 
+## v0.8.18 — La telemetría y el control se configuran solos desde el servidor Brew
+
+- **Telemetría y control automáticos.** Un servidor Brew que lo admita (brew-server 2.0.11 o posterior) indica a la estación, al iniciar sesión en Brew, dónde están su canal de telemetría y su canal de control. En el modo «Automático · Servidor Brew» (Infraestructura → Telemetría y Comando / control remoto) la estación se conecta allí con su acceso de Brew: solo introduces el servidor Brew. El enlace Brew tiene que usar TLS. La estación no lleva ninguna dirección incorporada.
+- **Un acceso no autorizado no insiste.** Si el servidor no ha autorizado tu acceso para un canal, o la dirección indicada rechaza el acceso, la estación espera al siguiente inicio de sesión en Brew (reconexión o reinicio) y la página explica el motivo. Con un servidor que no indica ninguna dirección, elige Manual e introduce el servidor como antes. Las conexiones manuales funcionan como antes.
+- **Asistente de configuración: «Servidor Brew: configuración sencilla».** Introduce el servidor Brew y tu acceso y deja activado «Telemetría y control automáticos»; el asistente conecta y muestra el resultado. Con el interruptor «Fleet Control» activado, Fleet Control se activa solo cuando Brew, telemetría y control están conectados; si no, sigue desactivado.
+- **Las instalaciones nuevas empiezan en Automático** para telemetría y control. Las estaciones existentes conservan sus ajustes; elige el modo una vez en la página Infraestructura para usarlo.
+- **El servidor fija el intervalo de los informes.** A través de Fleet Control, el servidor Brew puede indicar a la estación cada cuánto envía sus valores, entre 5 y 60 segundos. Sin esa indicación la estación informa una vez por minuto, como antes.
+
 ## v0.8.17 — Correcciones de radio y multicélula, Fleet Control puede seguir el acceso a Brew, portugués de Portugal (de upstream)
 
 - **Corrección: tras aplicar en caliente una corrección ppm o un cambio de portadora, la celda dejaba de transmitir hasta el siguiente reinicio.** La recepción se reconstruía para la nueva frecuencia y arrancaba con un reloj nuevo, así que la estación tomaba todo su tiempo en marcha por muestras perdidas y el transmisor esperaba ranuras muy lejanas en el futuro. Presente desde la v0.6.9 (configuración en caliente). Ahora el reloj se conserva al resintonizar. Afectaba a cualquier estación en la que se cambiara el valor ppm o la portadora en el panel y se aplicara sin reiniciar, por ejemplo al introducir el valor ppm que acompaña a una placa µCell.
