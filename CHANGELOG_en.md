@@ -2,6 +2,11 @@
 
 Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), which the dashboard OTA reads and shows the sections after your current version from. Both files carry the same entries.
 
+## v0.8.23 — WAP: pictures from the Brew server
+
+- **WAP: pictures from the Brew server.** The station passes on small pictures (PNG, GIF, JPEG, WBMP) in the pages of your Brew server, up to 541 octets each. Larger ones are not sent. Pictures of other web sites are still left out.
+- Whether a picture appears depends on the radio. Tested with simulated radios, not yet confirmed on air.
+
 ## v0.8.22 — WAP: pages of the Brew server
 
 - **WAP: pages of the Brew server on the radio.** The page "WAP/Packet data" now has three choices: the status page of the station, the Brew server, or a web page of your choice. With "Brew server" the station fetches the pages from the server it is logged in to, with the same address and login, and tells it which radio is asking. Menu, own pages and rights per ISSI are set on the server under Integrations → WAP. Needs brew-server 2.0.12 or newer. The choice can also be made from the server (Fleet Control, Edit) and applies without a restart. The address in the radio stays the same. In the config: `brew_page` in `[cell_info.wap_ip]`.
