@@ -4,10 +4,10 @@ Notas para operadores. El dashboard OTA muestra las secciones posteriores a tu v
 
 English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 
-## v0.8.20 — Las páginas WAP llegan: enlace avanzado y página «Datos por paquetes»
+## v0.8.20 — Las páginas WAP llegan: enlace avanzado y página «WAP/Datos por paquetes»
 
 - **Páginas WAP por datos por paquetes.** El terminal establece en el canal de paquetes un enlace con confirmación (enlace avanzado) antes de pedir una página. La estación no conocía ese enlace y el terminal se rendía con «Server not responding». Ahora lo admite según ETSI TS 100 392-2, cláusula 22.3.3, y responde por él, en segmentos que se repiten si se pierden.
-- **Página nueva «Datos por paquetes»** en la barra lateral: pasarela WAP activa o apagada, terminales en el canal de paquetes, una tabla de los terminales con su dirección y estado, las cifras de transferencia y los valores que hay que poner en el terminal.
+- **Página nueva «WAP/Datos por paquetes»** en la barra lateral, en Integraciones: pasarela WAP activa o apagada, terminales en el canal de paquetes, una tabla de los terminales con su dirección y estado, las cifras de transferencia y los valores que hay que poner en el terminal.
 - **Canal de paquetes.** El terminal recibe las ranuras que pide y varios terminales comparten el canal. Tras unos 8 segundos sin datos la estación lo devuelve al canal de control, donde le llegan las llamadas de grupo. A un terminal que vuelve por su cuenta se le responde allí.
 - **La voz va primero.** Una llamada toma la ranura de los datos por paquetes. Mientras dura, la estación indica al terminal que no hay canal libre.
 - **Corregido: los mensajes que llenaban un bloque hasta los últimos bits perdían el final en el terminal,** porque la estación indicaba su longitud con un octeto de menos. Afectaba también a mensajes que no son de datos por paquetes.

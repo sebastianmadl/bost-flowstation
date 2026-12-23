@@ -2,10 +2,10 @@
 
 Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), which the dashboard OTA reads and shows the sections after your current version from. Both files carry the same entries.
 
-## v0.8.20 — WAP pages arrive: advanced link and "Packet data" page
+## v0.8.20 — WAP pages arrive: advanced link and "WAP/Packet data" page
 
 - **WAP pages over packet data.** A radio sets up an acknowledged link (advanced link) on the packet channel before it asks for a page. The station did not know this link, so the radio gave up with "Server not responding". It now supports the link per ETSI TS 100 392-2 clause 22.3.3 and answers over it, in segments that are repeated when they get lost.
-- **New page "Packet data"** in the sidebar: WAP gateway on or off, radios on the packet channel, a table of the radios with their address and state, the transfer figures and the values to enter in the radio.
+- **New page "WAP/Packet data"** in the sidebar under Integrations: WAP gateway on or off, radios on the packet channel, a table of the radios with their address and state, the transfer figures and the values to enter in the radio.
 - **Packet channel.** The radio gets the slots it asks for, and several radios share the channel. After about 8 seconds without data the station sends it back to the control channel, where group calls reach it. A radio that comes back by itself is answered there.
 - **Voice comes first.** A call takes the timeslot from packet data. While it runs, the station tells the radio that no channel is free.
 - **Fix: messages that filled a block to the last bits lost their end at the radio,** because the station gave their length one octet too short. This also affected messages other than packet data.
