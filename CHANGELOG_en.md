@@ -5,7 +5,8 @@ Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), whi
 ## v0.8.23 — WAP: pictures from the Brew server
 
 - **WAP: pictures from the Brew server.** The station passes on small pictures (PNG, GIF, JPEG, WBMP) in the pages of your Brew server, up to 541 octets each. Larger ones are not sent. Pictures of other web sites are still left out.
-- Whether a picture appears depends on the radio. Tested with simulated radios, not yet confirmed on air.
+- Whether a picture appears depends on the radio. Pictures from the Brew server are confirmed on air with a Motorola MTP6650 (PNG, GIF, JPEG, WBMP).
+- **WAP: no more old pages of the Brew server.** After a change on a page, such as the language, the radio could still show the page from before, until it was loaded again by hand. The station now tells the browser of the radio not to keep the pages of the Brew server, and loads a page again itself once the radio has gone on to another one. Pictures are still kept, so a map opens as fast as before. Tested with simulated radios and a real Brew server, not yet confirmed on air.
 
 ## v0.8.22 — WAP: pages of the Brew server
 

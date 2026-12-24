@@ -7,7 +7,8 @@ English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 ## v0.8.23 — WAP: imágenes del servidor Brew
 
 - **WAP: imágenes del servidor Brew.** La estación transmite las imágenes pequeñas (PNG, GIF, JPEG, WBMP) de las páginas de tu servidor Brew, de hasta 541 octetos cada una. Las más grandes no se envían. Las imágenes de otros sitios web se siguen omitiendo.
-- Que se vea una imagen depende del terminal. Probado con terminales simulados, aún sin confirmar en el aire.
+- Que se vea una imagen depende del terminal. Las imágenes del servidor Brew están confirmadas en el aire con un Motorola MTP6650 (PNG, GIF, JPEG, WBMP).
+- **WAP: ya no aparecen páginas antiguas del servidor Brew.** Tras un cambio en una página, por ejemplo el idioma, el terminal podía seguir mostrando la página anterior hasta recargarla a mano. La estación indica ahora al navegador del terminal que no guarde las páginas del servidor Brew, y vuelve a cargar una página en cuanto el terminal ha pasado a otra. Las imágenes se siguen guardando, de modo que un mapa se abre tan rápido como antes. Probado con terminales simulados y un servidor Brew real, aún sin confirmar en el aire.
 
 ## v0.8.22 — WAP: páginas del servidor Brew
 
