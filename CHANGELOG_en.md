@@ -2,6 +2,10 @@
 
 Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), which the dashboard OTA reads and shows the sections after your current version from. Both files carry the same entries.
 
+## v0.8.24 — WAP: more entries on a page of the menu
+
+- **WAP: more entries on a page of the menu.** Where the browser of the radio takes an answer in several packets, the station now gives a page that the Brew server builds for it the room of two packets instead of one. With brew-server 2.0.16 the first page of the menu then has up to nine entries, one for each number key; before it ended after about seven. Such a page takes a little longer to arrive. A radio that takes only one packet gets its pages as before.
+
 ## v0.8.23 — WAP: pictures and pages in colour from the Brew server, switch on the dashboard
 
 - **WAP: pictures from the Brew server.** The station passes on small pictures (PNG, GIF, JPEG, WBMP) in the pages of your Brew server, up to 541 octets each. Larger ones are not sent. Pictures of other web sites are still left out.

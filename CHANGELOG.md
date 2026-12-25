@@ -4,6 +4,10 @@ Notas para operadores. El dashboard OTA muestra las secciones posteriores a tu v
 
 English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 
+## v0.8.24 — WAP: más entradas en una página del menú
+
+- **WAP: más entradas en una página del menú.** Cuando el navegador del terminal admite una respuesta en varios paquetes, la estación deja ahora a una página que el servidor Brew compone para él el espacio de dos paquetes en lugar de uno. Con brew-server 2.0.16 la primera página del menú tiene entonces hasta nueve entradas, una por cada tecla numérica; antes terminaba tras unas siete. Una página así tarda un poco más en llegar. Un terminal que solo admite un paquete recibe sus páginas como antes.
+
 ## v0.8.23 — WAP: imágenes y páginas en color del servidor Brew, interruptor en el dashboard
 
 - **WAP: imágenes del servidor Brew.** La estación transmite las imágenes pequeñas (PNG, GIF, JPEG, WBMP) de las páginas de tu servidor Brew, de hasta 541 octetos cada una. Las más grandes no se envían. Las imágenes de otros sitios web se siguen omitiendo.
