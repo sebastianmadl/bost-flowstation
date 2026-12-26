@@ -314,7 +314,7 @@ The multi-cell engine for this (`SdrHub`, shared SDR opening, per-cell security 
 
   Rules: up to 8 cells (ids 1-7 plus the primary), every carrier unique, same `freq_band` and `custom_duplex_spacing`, and every cell (the primary too) names its own SDR `device`. See the commented example at the end of [`example_config/config.toml`](example_config/config.toml).
 
-### Switching an SDR off and on *(unreleased)*
+### Switching an SDR off and on *(new in v0.7.0)*
 
 Every SDR that does not carry the primary cell has an **On/Off** switch on the Cells page. **Off** takes its cell(s) off the air and closes only that SDR; the station, its other cells, the dashboard and the network links keep running. **On** opens only that SDR again. No restart, no driver reload.
 
