@@ -7,6 +7,7 @@ English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 ## v0.8.24 — WAP: más entradas en una página del menú
 
 - **WAP: más entradas en una página del menú.** Cuando el navegador del terminal admite una respuesta en varios paquetes, la estación deja ahora a una página que el servidor Brew compone para él el espacio de dos paquetes en lugar de uno. Con brew-server 2.0.16 la primera página del menú tiene entonces hasta nueve entradas, una por cada tecla numérica; antes terminaba tras unas siete. Una página así tarda un poco más en llegar. Un terminal que solo admite un paquete recibe sus páginas como antes.
+- **WAP: los resultados de búsqueda y las páginas web siempre están al día.** El navegador del terminal guardaba las páginas de otros sitios web y las volvía a mostrar sin preguntar a la estación, por ejemplo los resultados de una búsqueda anterior que aún no eran enlaces. La estación le indica ahora que no las guarde, como ya hacía con las páginas del servidor Brew. Las páginas que el terminal conserva de antes ya no se usan. Visto en el aire con un MTP6650; la corrección solo se ha probado con terminales simulados.
 
 ## v0.8.23 — WAP: imágenes y páginas en color del servidor Brew, interruptor en el dashboard
 

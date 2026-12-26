@@ -5,6 +5,7 @@ Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), whi
 ## v0.8.24 — WAP: more entries on a page of the menu
 
 - **WAP: more entries on a page of the menu.** Where the browser of the radio takes an answer in several packets, the station now gives a page that the Brew server builds for it the room of two packets instead of one. With brew-server 2.0.16 the first page of the menu then has up to nine entries, one for each number key; before it ended after about seven. Such a page takes a little longer to arrive. A radio that takes only one packet gets its pages as before.
+- **WAP: search results and web pages are always fresh.** The browser of the radio kept pages of other web sites and showed them again without asking the station, for example the results of an earlier search whose hits were not links yet. The station now tells it not to keep them, as it already did for the pages of the Brew server. Pages the radio still has from before are no longer used. Seen on air with an MTP6650; the fix is tested with simulated radios only.
 
 ## v0.8.23 — WAP: pictures and pages in colour from the Brew server, switch on the dashboard
 
