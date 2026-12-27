@@ -4,6 +4,10 @@ Notas para operadores. El dashboard OTA muestra las secciones posteriores a tu v
 
 English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 
+## v0.8.25 — página RF también a 300 kHz
+
+- **Corregido: la página RF se quedaba vacía con un sample rate de 300 kHz.** El espectro, la cascada, la constelación y los valores de calidad de TX no aparecían nunca, por ejemplo con una µCell a 0,3 MHz. Ahora también se muestran a esa frecuencia de muestreo. La señal emitida no cambia. Probado en simulación, todavía no en una µCell.
+
 ## v0.8.24 — WAP: más entradas en una página del menú
 
 - **WAP: más entradas en una página del menú.** Cuando el navegador del terminal admite una respuesta en varios paquetes, la estación deja ahora a una página que el servidor Brew compone para él el espacio de dos paquetes en lugar de uno. Con brew-server 2.0.16 la primera página del menú tiene entonces hasta nueve entradas, una por cada tecla numérica; antes terminaba tras unas siete. Una página así tarda un poco más en llegar. Un terminal que solo admite un paquete recibe sus páginas como antes.
