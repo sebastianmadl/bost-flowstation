@@ -132,11 +132,11 @@ rx_freq = 433025000
 
 [net_info]
 # Mobile Country Code (MCC) - identifies your country
-mcc = 204  # Netherlands
+mcc = 901
 
 # Mobile Network Code (MNC) - identifies the TETRA network
 # MAKE SURE THE MNC CAN BE USED, CONSULT RELEVANT AUTHORITIES IF NECESSARY
-mnc = 1337
+mnc = 9999
 
 ###############################################################################
 

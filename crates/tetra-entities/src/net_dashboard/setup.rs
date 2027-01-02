@@ -727,6 +727,10 @@ location_area = 1
         let first = format!("{example}\n\n[telemetry]\nautomatic = true\n\n[command]\nautomatic = true\n");
         let cfg = tetra_config::bluestation::from_toml_str(&first).unwrap();
         assert!(cfg.telemetry.is_none() && cfg.control.is_none(), "no Brew login: no link");
+        // Its network code, which the wizard shows first: the installer copies the example config
+        // and only without that file writes its own.
+        assert_eq!((cfg.net.mcc, cfg.net.mnc), (901, 9999));
+        assert_eq!(installer.matches("[net_info]\nmcc = 901\nmnc = 9999\n").count(), 1, "the fallback config too");
         // With the wizard's Brew login both follow that server; Fleet Control is still off.
         let login = serde_json::json!({"host": "brew.example.org", "port": 443, "tls": true, "username": 2321001, "password": "secret"});
         let text = station_brew_config(&first, &serde_json::json!({"brew": login, "automatic_links": false})).unwrap();
