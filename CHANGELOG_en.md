@@ -2,6 +2,11 @@
 
 Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), which the dashboard OTA reads and shows the sections after your current version from. Both files carry the same entries.
 
+## v0.9.1 — Easy setup addendum: MCC and MNC in the Setup wizard
+
+- **New: MCC and MNC in the Setup wizard.** The step "Frequency" now also asks for the country code and the network code of your network. Before, a new station went on air with the values of the installer until somebody changed them under Config → TETRA identity. A station with several networks sets them on the Infrastructure page as before. Thanks to Didi, DK7TD, for the hint.
+- **New installations start with 901/9999** instead of 204/1337 (204 is the Netherlands). Stations already installed keep their values.
+
 ## v0.9.0 — WAP on several timeslots, group call release on every station
 
 - **New: WAP on up to three timeslots (multi-slot packet data).** Pages arrive faster, long ones up to about twice as fast with two timeslots. The radio needs multi-slot packet data for it (at Motorola a licence and a setting in the codeplug). Choose the number on the page WAP/Packet data; the default stays one. After a change, switch the radio off and on once. Tested on air with a Motorola MTP6650.

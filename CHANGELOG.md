@@ -4,6 +4,11 @@ Notas para operadores. El dashboard OTA muestra las secciones posteriores a tu v
 
 English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 
+## v0.9.1 — complemento de la configuración sencilla: MCC y MNC en el asistente
+
+- **Nuevo: MCC y MNC en el asistente de configuración.** El paso "Frecuencia" pide ahora también el código de país y el código de red de tu red. Antes, una estación nueva salía al aire con los valores del instalador hasta que alguien los cambiaba en Config → TETRA identity. Una estación con varias redes los configura en la página Infraestructura, como antes. Gracias a Didi, DK7TD, por el aviso.
+- **Las instalaciones nuevas empiezan con 901/9999** en lugar de 204/1337 (204 es Países Bajos). Las estaciones ya instaladas conservan sus valores.
+
 ## v0.9.0 — WAP en varias ranuras, fin de una llamada de grupo en todas las estaciones
 
 - **Nuevo: WAP en hasta tres ranuras (datos por paquetes multirranura).** Las páginas llegan más rápido, las largas hasta cerca del doble de rápido con dos ranuras. La radio necesita datos por paquetes multirranura (en Motorola, una licencia y un ajuste en el codeplug). El número se elige en la página WAP/Datos por paquetes; por defecto sigue siendo una. Después de un cambio, apague y encienda la radio una vez. Probado por radio con una Motorola MTP6650.
